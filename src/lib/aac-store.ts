@@ -1,6 +1,10 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { TTSSettings } from "./tts";
 import { defaultTTS } from "./tts";
+import type { ThemeId } from "./themes";
+
+export type Density = "cozy" | "regular" | "dense";
+export type UILang = "en" | "es" | "fr" | "de" | "hi";
 
 export type Card = {
   id: string;
