@@ -240,6 +240,56 @@ export function useAAC() {
 
   const clearUsage = useCallback(() => setState((s) => ({ ...s, usage: {} })), []);
 
+  const setTheme = useCallback((theme: ThemeId) => setState((s) => ({ ...s, theme })), []);
+  const setDensity = useCallback((density: Density) => setState((s) => ({ ...s, density })), []);
+  const setUILang = useCallback((uiLang: UILang) => setState((s) => ({ ...s, uiLang })), []);
+  const setAutoSpeak = useCallback(
+    (autoSpeak: boolean) => setState((s) => ({ ...s, autoSpeak })),
+    [],
+  );
+  const setShowLabels = useCallback(
+    (showLabels: boolean) => setState((s) => ({ ...s, showLabels })),
+    [],
+  );
+  const toggleLock = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      lockedCards: s.lockedCards.includes(id)
+        ? s.lockedCards.filter((x) => x !== id)
+        : [...s.lockedCards, id],
+    }));
+  }, []);
+
+  const exportData = useCallback(() => JSON.stringify(getState(), null, 2), []);
+  const importData = useCallback((json: string) => {
+    const parsed = JSON.parse(json) as Partial<AACState>;
+    setState(() => ({ ...initialState, ...parsed }));
+  }, []);
+
+  return {
+    state,
+    toggleFavorite,
+    recordUsage,
+    addCard,
+    updateCard,
+    deleteCard,
+    addQuick,
+    deleteQuick,
+    setPin,
+    setTTS,
+    resetAll,
+    clearUsage,
+    setTheme,
+    setDensity,
+    setUILang,
+    setAutoSpeak,
+    setShowLabels,
+    toggleLock,
+    exportData,
+    importData,
+  };
+}
+
   return {
     state,
     toggleFavorite,
