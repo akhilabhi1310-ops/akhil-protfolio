@@ -27,10 +27,16 @@ export type AACState = {
   categories: Category[];
   cards: Card[];
   quickPhrases: QuickPhrase[];
-  favorites: string[]; // card ids
-  usage: Record<string, number>; // cardId -> count
+  favorites: string[];
+  usage: Record<string, number>;
   pin: string;
   tts: TTSSettings;
+  theme: ThemeId;
+  density: Density;
+  uiLang: UILang;
+  autoSpeak: boolean;
+  showLabels: boolean;
+  lockedCards: string[]; // card ids that cannot be deleted by child mistakes
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
