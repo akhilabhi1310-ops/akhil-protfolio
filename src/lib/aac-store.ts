@@ -289,19 +289,3 @@ export function useAAC() {
     importData,
   };
 }
-
-  return {
-    state,
-    toggleFavorite,
-    recordUsage,
-    addCard,
-    updateCard,
-    deleteCard,
-    addQuick,
-    deleteQuick,
-    setPin,
-    setTTS,
-    resetAll,
-    clearUsage,
-  };
-}
