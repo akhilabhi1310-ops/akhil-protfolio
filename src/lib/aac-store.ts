@@ -1,6 +1,10 @@
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { TTSSettings } from "./tts";
 import { defaultTTS } from "./tts";
+import type { ThemeId } from "./themes";
+
+export type Density = "cozy" | "regular" | "dense";
+export type UILang = "en" | "es" | "fr" | "de" | "hi";
 
 export type Card = {
   id: string;
@@ -23,10 +27,16 @@ export type AACState = {
   categories: Category[];
   cards: Card[];
   quickPhrases: QuickPhrase[];
-  favorites: string[]; // card ids
-  usage: Record<string, number>; // cardId -> count
+  favorites: string[];
+  usage: Record<string, number>;
   pin: string;
   tts: TTSSettings;
+  theme: ThemeId;
+  density: Density;
+  uiLang: UILang;
+  autoSpeak: boolean;
+  showLabels: boolean;
+  lockedCards: string[]; // card ids that cannot be deleted by child mistakes
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -115,6 +125,12 @@ const initialState: AACState = {
   usage: {},
   pin: "1234",
   tts: defaultTTS,
+  theme: "cream",
+  density: "regular",
+  uiLang: "en",
+  autoSpeak: true,
+  showLabels: true,
+  lockedCards: [],
 };
 
 function load(): AACState {
@@ -224,6 +240,32 @@ export function useAAC() {
 
   const clearUsage = useCallback(() => setState((s) => ({ ...s, usage: {} })), []);
 
+  const setTheme = useCallback((theme: ThemeId) => setState((s) => ({ ...s, theme })), []);
+  const setDensity = useCallback((density: Density) => setState((s) => ({ ...s, density })), []);
+  const setUILang = useCallback((uiLang: UILang) => setState((s) => ({ ...s, uiLang })), []);
+  const setAutoSpeak = useCallback(
+    (autoSpeak: boolean) => setState((s) => ({ ...s, autoSpeak })),
+    [],
+  );
+  const setShowLabels = useCallback(
+    (showLabels: boolean) => setState((s) => ({ ...s, showLabels })),
+    [],
+  );
+  const toggleLock = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      lockedCards: s.lockedCards.includes(id)
+        ? s.lockedCards.filter((x) => x !== id)
+        : [...s.lockedCards, id],
+    }));
+  }, []);
+
+  const exportData = useCallback(() => JSON.stringify(getState(), null, 2), []);
+  const importData = useCallback((json: string) => {
+    const parsed = JSON.parse(json) as Partial<AACState>;
+    setState(() => ({ ...initialState, ...parsed }));
+  }, []);
+
   return {
     state,
     toggleFavorite,
@@ -237,5 +279,13 @@ export function useAAC() {
     setTTS,
     resetAll,
     clearUsage,
+    setTheme,
+    setDensity,
+    setUILang,
+    setAutoSpeak,
+    setShowLabels,
+    toggleLock,
+    exportData,
+    importData,
   };
 }
