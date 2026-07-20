@@ -125,6 +125,12 @@ const initialState: AACState = {
   usage: {},
   pin: "1234",
   tts: defaultTTS,
+  theme: "cream",
+  density: "regular",
+  uiLang: "en",
+  autoSpeak: true,
+  showLabels: true,
+  lockedCards: [],
 };
 
 function load(): AACState {
