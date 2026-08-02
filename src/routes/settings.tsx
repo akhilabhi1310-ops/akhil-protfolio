@@ -2,26 +2,56 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
+  BarChart3,
   Check,
   Download,
+  FileClock,
+  Globe,
+  Grid3x3,
+  Image as ImageIcon,
+  KeyRound,
+  LayoutDashboard,
   Lock,
   LogOut,
+  MessageSquareQuote,
   Palette,
   Plus,
+  ShieldCheck,
   Trash2,
   Upload,
+  UserCog,
   Volume2,
 } from "lucide-react";
-import { useAAC, type Card, type Density, type UILang } from "@/lib/aac-store";
+import {
+  useAAC,
+  audit as writeAudit,
+  type Card,
+  type Density,
+  type UILang,
+} from "@/lib/aac-store";
 import { getVoices, speak } from "@/lib/tts";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useAuth, validatePassword } from "@/lib/auth-store";
+import {
+  backgroundStyle,
+  COLOR_SWATCHES,
+  INK_SWATCHES,
+  PATTERNS,
+  type BackgroundMode,
+  type PatternId,
+} from "@/lib/backgrounds";
+import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
+import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Parent Area — TalkTiles" },
-      { name: "description", content: "Manage cards, voice, and safety settings for TalkTiles." },
+      { title: "Parent Dashboard — TalkTiles" },
+      {
+        name: "description",
+        content: "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
+      },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -30,9 +60,27 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsPage() {
   const { state } = useAAC();
+  const { role } = useAuth();
   const [unlocked, setUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [error, setError] = useState(false);
+
+  if (role === "child") {
+    return (
+      <div className="flex min-h-dvh items-center justify-center bg-background p-4">
+        <div className="max-w-sm rounded-3xl bg-card p-8 text-center shadow-lg ring-1 ring-border">
+          <ShieldCheck className="mx-auto mb-3 h-10 w-10 text-primary" />
+          <h1 className="text-lg font-bold">Grown-ups only</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            This account is in child mode and cannot open the dashboard.
+          </p>
+          <Link to="/" className="mt-5 inline-block rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+            Back to board
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   if (!unlocked) {
     return (
@@ -53,6 +101,7 @@ function SettingsPage() {
               if (pinInput === state.pin) {
                 setUnlocked(true);
                 setError(false);
+                writeAudit(role ?? "unknown", "Unlocked the parent dashboard");
               } else {
                 setError(true);
               }
@@ -81,8 +130,7 @@ function SettingsPage() {
               ← Back to board
             </Link>
             <p className="pt-2 text-center text-xs text-muted-foreground">
-              Default PIN is <span className="font-mono">1234</span>. Change it below after
-              unlocking.
+              Default PIN is <span className="font-mono">1234</span>. Change it in Security.
             </p>
           </form>
         </div>
@@ -94,6 +142,8 @@ function SettingsPage() {
 }
 
 type Tab =
+  | "overview"
+  | "topics"
   | "cards"
   | "quick"
   | "voice"
@@ -101,78 +151,358 @@ type Tab =
   | "language"
   | "usage"
   | "backup"
+  | "access"
+  | "audit"
   | "account"
   | "security";
 
-function ParentDashboard({ onLock }: { onLock: () => void }) {
-  const [tab, setTab] = useState<Tab>("cards");
-  const navigate = useNavigate();
+const NAV: { id: Tab; label: string; icon: React.ElementType; perm?: Permission }[] = [
+  { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "topics", label: "Topics", icon: Grid3x3, perm: "topics.edit" },
+  { id: "cards", label: "Cards", icon: Plus, perm: "cards.edit" },
+  { id: "quick", label: "Quick phrases", icon: MessageSquareQuote, perm: "quick.edit" },
+  { id: "voice", label: "Voice", icon: Volume2, perm: "voice.edit" },
+  { id: "appearance", label: "Appearance", icon: Palette, perm: "appearance.edit" },
+  { id: "language", label: "Language", icon: Globe, perm: "voice.edit" },
+  { id: "usage", label: "Progress", icon: BarChart3, perm: "usage.view" },
+  { id: "backup", label: "Backup", icon: Download, perm: "backup.export" },
+  { id: "access", label: "Access control", icon: UserCog },
+  { id: "audit", label: "Audit log", icon: FileClock, perm: "audit.view" },
+  { id: "account", label: "Account", icon: KeyRound },
+  { id: "security", label: "Security", icon: ShieldCheck, perm: "security.edit" },
+];
 
-  const tabs: { id: Tab; label: string }[] = [
-    { id: "cards", label: "Cards" },
-    { id: "quick", label: "Quick phrases" },
-    { id: "voice", label: "Voice" },
-    { id: "appearance", label: "Appearance" },
-    { id: "language", label: "Language" },
-    { id: "usage", label: "Usage" },
-    { id: "backup", label: "Backup" },
-    { id: "account", label: "Account" },
-    { id: "security", label: "Security" },
-  ];
+function ParentDashboard({ onLock }: { onLock: () => void }) {
+  const [tab, setTab] = useState<Tab>("overview");
+  const navigate = useNavigate();
+  const { state } = useAAC();
+  const { state: auth, role } = useAuth();
+
+  const nav = NAV.filter((n) => !n.perm || can(role, n.perm));
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="border-b border-border bg-card">
-        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
-          <button
-            onClick={() => navigate({ to: "/" })}
-            className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-accent"
-          >
-            <ArrowLeft className="h-4 w-4" /> Back to board
-          </button>
-          <h1 className="text-lg font-bold">Parent area</h1>
-          <button
-            onClick={onLock}
-            className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm font-medium hover:bg-accent"
-          >
-            <Lock className="h-4 w-4" /> Lock
-          </button>
-        </div>
-        <nav className="mx-auto flex max-w-5xl gap-1 overflow-x-auto px-2 pb-2">
-          {tabs.map((t) => (
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
+          <div className="flex items-center gap-3">
             <button
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={
-                "shrink-0 rounded-xl px-4 py-2 text-sm font-medium transition " +
-                (tab === t.id
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:bg-accent")
-              }
+              onClick={() => navigate({ to: "/" })}
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-accent"
             >
-              {t.label}
+              <ArrowLeft className="h-4 w-4" /> Board
             </button>
-          ))}
-        </nav>
+            <div className="hidden sm:block">
+              <div className="text-sm font-bold leading-tight">TalkTiles Dashboard</div>
+              <div className="text-xs text-muted-foreground">
+                {auth.user?.name ?? "Guest"} · {role ? ROLE_LABEL[role] : "No role"}
+              </div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="hidden items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary sm:flex">
+              <ShieldCheck className="h-3.5 w-3.5" /> On-device only
+            </span>
+            <button
+              onClick={onLock}
+              className="flex items-center gap-2 rounded-xl bg-secondary px-3 py-2 text-sm font-medium hover:bg-accent"
+            >
+              <Lock className="h-4 w-4" /> Lock
+            </button>
+          </div>
+        </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-4 py-6">
-        {tab === "cards" && <CardsTab />}
-        {tab === "quick" && <QuickTab />}
-        {tab === "voice" && <VoiceTab />}
-        {tab === "appearance" && <AppearanceTab />}
-        {tab === "language" && <LanguageTab />}
-        {tab === "usage" && <UsageTab />}
-        {tab === "backup" && <BackupTab />}
-        {tab === "account" && <AccountTab />}
-        {tab === "security" && <SecurityTab />}
-      </main>
+      <div className="mx-auto flex max-w-7xl gap-6 px-4 py-6">
+        <aside className="hidden w-56 shrink-0 lg:block">
+          <nav className="sticky top-24 space-y-1">
+            {nav.map((n) => (
+              <button
+                key={n.id}
+                onClick={() => setTab(n.id)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium transition",
+                  tab === n.id
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                )}
+              >
+                <n.icon className="h-4 w-4" />
+                {n.label}
+              </button>
+            ))}
+          </nav>
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <nav className="mb-5 flex gap-1 overflow-x-auto pb-1 lg:hidden">
+            {nav.map((n) => (
+              <button
+                key={n.id}
+                onClick={() => setTab(n.id)}
+                className={cn(
+                  "shrink-0 rounded-xl px-3.5 py-2 text-sm font-medium transition",
+                  tab === n.id
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted-foreground hover:bg-accent",
+                )}
+              >
+                {n.label}
+              </button>
+            ))}
+          </nav>
+
+          {tab === "overview" && <OverviewTab onGo={setTab} />}
+          {tab === "topics" && <TopicsTab />}
+          {tab === "cards" && <CardsTab />}
+          {tab === "quick" && <QuickTab />}
+          {tab === "voice" && <VoiceTab />}
+          {tab === "appearance" && <AppearanceTab />}
+          {tab === "language" && <LanguageTab />}
+          {tab === "usage" && <UsageTab />}
+          {tab === "backup" && <BackupTab />}
+          {tab === "access" && <AccessTab />}
+          {tab === "audit" && <AuditTab />}
+          {tab === "account" && <AccountTab />}
+          {tab === "security" && <SecurityTab />}
+          {!nav.some((n) => n.id === tab) && (
+            <p className="rounded-2xl bg-card p-6 text-sm text-muted-foreground ring-1 ring-border">
+              Your role doesn't have access to this section.
+            </p>
+          )}
+          <p className="mt-6 text-xs text-muted-foreground">
+            {state.cards.length} cards · {state.categories.length} topics · everything stored
+            locally.
+          </p>
+        </div>
+      </div>
     </div>
   );
 }
 
+/* ---------------------------------------------------------------- Overview */
+
+function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
+  const { state } = useAAC();
+  const { state: auth, role } = useAuth();
+  const spoken = Object.values(state.usage).reduce((a, b) => a + b, 0);
+
+  return (
+    <div className="space-y-6">
+      <Panel>
+        <div
+          className="flex flex-col gap-4 rounded-2xl p-6 sm:flex-row sm:items-center sm:justify-between"
+          style={backgroundStyle(state.background)}
+        >
+          <div>
+            <h2 className="text-2xl font-bold">Hello, {auth.user?.name ?? "there"} 👋</h2>
+            <p className="mt-1 text-sm opacity-80">
+              {role ? ROLE_BLURB[role] : "Signed out"}
+            </p>
+          </div>
+          <button
+            onClick={() => onGo("appearance")}
+            className="self-start rounded-xl bg-card/80 px-4 py-2 text-sm font-medium shadow-sm ring-1 ring-border hover:bg-card"
+          >
+            Change background
+          </button>
+        </div>
+      </Panel>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="Words spoken" value={spoken} />
+        <Stat label="Topics" value={state.categories.length} />
+        <Stat label="Cards" value={state.cards.length} />
+        <Stat label="Favorites" value={state.favorites.length} />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[
+          { t: "topics" as Tab, icon: Grid3x3, title: "Add a topic", body: "Subjects like Maths, Music or Therapy." },
+          { t: "cards" as Tab, icon: Plus, title: "Add cards", body: "Grow vocabulary with words the child needs." },
+          { t: "appearance" as Tab, icon: ImageIcon, title: "Board background", body: "Colours, gradients and patterns." },
+          { t: "usage" as Tab, icon: BarChart3, title: "Progress", body: "See which words are used most." },
+          { t: "backup" as Tab, icon: Download, title: "Encrypted backup", body: "Password-protected export & restore." },
+          { t: "security" as Tab, icon: ShieldCheck, title: "Security", body: "PIN, session timeout and privacy." },
+        ].map((q) => (
+          <button
+            key={q.t}
+            onClick={() => onGo(q.t)}
+            className="flex items-start gap-3 rounded-2xl bg-card p-4 text-left ring-1 ring-border transition hover:ring-primary/50"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <q.icon className="h-4.5 w-4.5" />
+            </span>
+            <span>
+              <span className="block text-sm font-semibold">{q.title}</span>
+              <span className="block text-xs text-muted-foreground">{q.body}</span>
+            </span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Panel({ children, title }: { children: React.ReactNode; title?: string }) {
+  return (
+    <section className="rounded-2xl bg-card p-5 shadow-sm ring-1 ring-border sm:p-6">
+      {title && <h2 className="mb-4 text-lg font-semibold">{title}</h2>}
+      {children}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ Topics */
+
+const TOPIC_COLORS = [
+  "#cfe1f5",
+  "#d9e8c9",
+  "#f7e3c2",
+  "#f6d6d0",
+  "#e7d7f5",
+  "#cfe9d8",
+  "#f8d9e7",
+  "#d3e8ea",
+];
+
+function TopicsTab() {
+  const { state, addCategory, updateCategory, deleteCategory } = useAAC();
+  const { role } = useAuth();
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState("");
+  const [color, setColor] = useState(TOPIC_COLORS[0]);
+
+  const counts = useMemo(() => {
+    const m: Record<string, number> = {};
+    state.cards.forEach((c) => (m[c.categoryId] = (m[c.categoryId] ?? 0) + 1));
+    return m;
+  }, [state.cards]);
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Create a custom topic">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Topics are the big subject tiles on the child's home screen — e.g. Maths, Music, Therapy,
+          Grandma's house.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            value={emoji}
+            onChange={(e) => setEmoji(e.target.value)}
+            placeholder="🎵"
+            className="w-24 rounded-xl border border-input bg-background px-3 py-2 text-center text-xl"
+          />
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Topic name"
+            className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+          />
+          <button
+            onClick={() => {
+              if (!name.trim() || !emoji.trim()) return;
+              addCategory({ name: name.trim(), emoji: emoji.trim(), tone: "needs", color });
+              writeAudit(role ?? "unknown", `Created topic "${name.trim()}"`);
+              setName("");
+              setEmoji("");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          >
+            <Plus className="h-4 w-4" /> Add topic
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <span className="text-xs uppercase tracking-wide text-muted-foreground">Tile colour</span>
+          {TOPIC_COLORS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setColor(c)}
+              aria-label={`Colour ${c}`}
+              className={cn(
+                "h-8 w-8 rounded-full ring-2 transition",
+                color === c ? "ring-primary" : "ring-border",
+              )}
+              style={{ backgroundColor: c }}
+            />
+          ))}
+          <input
+            type="color"
+            value={color}
+            onChange={(e) => setColor(e.target.value)}
+            className="h-8 w-10 cursor-pointer rounded-md border border-input bg-background"
+          />
+        </div>
+      </Panel>
+
+      <Panel title={`All topics (${state.categories.length})`}>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {state.categories.map((cat) => (
+            <div key={cat.id} className="rounded-2xl p-3 ring-1 ring-border">
+              <div
+                className="mb-3 flex items-center justify-center gap-2 rounded-xl py-4 text-3xl"
+                style={
+                  cat.color
+                    ? { backgroundColor: cat.color, color: "#26221c" }
+                    : {
+                        backgroundColor: `var(--tone-${cat.tone}-bg)`,
+                        color: `var(--tone-${cat.tone}-fg)`,
+                      }
+                }
+              >
+                {cat.emoji}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  value={cat.emoji}
+                  onChange={(e) => updateCategory(cat.id, { emoji: e.target.value })}
+                  className="w-14 rounded-lg border border-input bg-background px-2 py-1 text-center text-xl"
+                />
+                <input
+                  value={cat.name}
+                  onChange={(e) => updateCategory(cat.id, { name: e.target.value })}
+                  className="min-w-0 flex-1 rounded-lg border border-input bg-background px-2 py-1 text-sm"
+                />
+              </div>
+              <div className="mt-2 flex items-center gap-2">
+                <input
+                  type="color"
+                  value={cat.color ?? "#e5e7eb"}
+                  onChange={(e) => updateCategory(cat.id, { color: e.target.value })}
+                  className="h-8 w-10 cursor-pointer rounded-md border border-input bg-background"
+                  title="Tile colour"
+                />
+                <span className="text-xs text-muted-foreground">
+                  {counts[cat.id] ?? 0} cards
+                </span>
+                <button
+                  onClick={() => {
+                    if (
+                      confirm(
+                        `Delete "${cat.name}" and its ${counts[cat.id] ?? 0} cards? This cannot be undone.`,
+                      )
+                    ) {
+                      deleteCategory(cat.id);
+                      writeAudit(role ?? "unknown", `Deleted topic "${cat.name}"`);
+                    }
+                  }}
+                  className="ml-auto flex items-center gap-1 rounded-lg bg-destructive/10 px-2 py-1.5 text-sm text-destructive hover:bg-destructive/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- Cards */
+
 function CardsTab() {
   const { state, addCard, deleteCard, toggleLock } = useAAC();
+  const { role } = useAuth();
   const [catId, setCatId] = useState(state.categories[0]?.id ?? "");
   const [label, setLabel] = useState("");
   const [emoji, setEmoji] = useState("");
@@ -181,8 +511,7 @@ function CardsTab() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-card p-5 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Add a new card</h2>
+      <Panel title="Add a new card">
         <div className="flex flex-wrap gap-2">
           <select
             value={catId}
@@ -205,12 +534,13 @@ function CardsTab() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="Word or short phrase"
-            className="flex-1 rounded-xl border border-input bg-background px-3 py-2"
+            className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2"
           />
           <button
             onClick={() => {
               if (!label.trim() || !emoji.trim()) return;
               addCard({ label: label.trim(), emoji: emoji.trim(), categoryId: catId });
+              writeAudit(role ?? "unknown", `Added card "${label.trim()}"`);
               setLabel("");
               setEmoji("");
             }}
@@ -219,13 +549,13 @@ function CardsTab() {
             <Plus className="h-4 w-4" /> Add
           </button>
         </div>
-      </div>
+      </Panel>
 
       <div>
         <h3 className="mb-3 text-sm font-medium uppercase tracking-wide text-muted-foreground">
-          Cards in this category ({cards.length})
+          Cards in this topic ({cards.length})
         </h3>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {cards.map((card) => (
             <CardEditRow
               key={card.id}
@@ -238,6 +568,7 @@ function CardsTab() {
                   return;
                 }
                 deleteCard(card.id);
+                writeAudit(role ?? "unknown", `Deleted card "${card.label}"`);
               }}
             />
           ))}
@@ -270,7 +601,7 @@ function CardEditRow({
         <input
           value={card.label}
           onChange={(e) => updateCard(card.id, { label: e.target.value })}
-          className="flex-1 rounded-lg border border-input bg-background px-2 py-1"
+          className="min-w-0 flex-1 rounded-lg border border-input bg-background px-2 py-1"
         />
       </div>
       <div className="flex gap-2">
@@ -283,12 +614,12 @@ function CardEditRow({
         <button
           onClick={onToggleLock}
           title={locked ? "Unlock" : "Lock"}
-          className={
-            "flex items-center justify-center rounded-lg px-2 py-1.5 text-sm " +
-            (locked
+          className={cn(
+            "flex items-center justify-center rounded-lg px-2 py-1.5 text-sm",
+            locked
               ? "bg-primary/15 text-primary"
-              : "bg-secondary text-muted-foreground hover:bg-accent")
-          }
+              : "bg-secondary text-muted-foreground hover:bg-accent",
+          )}
         >
           <Lock className="h-4 w-4" />
         </button>
@@ -303,14 +634,15 @@ function CardEditRow({
   );
 }
 
+/* ----------------------------------------------------------- Quick phrases */
+
 function QuickTab() {
   const { state, addQuick, deleteQuick } = useAAC();
   const [label, setLabel] = useState("");
   const [emoji, setEmoji] = useState("");
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-card p-5 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Add a quick phrase</h2>
+      <Panel title="Add a quick phrase">
         <div className="flex flex-wrap gap-2">
           <input
             value={emoji}
@@ -322,7 +654,7 @@ function QuickTab() {
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder="e.g. I want a hug"
-            className="flex-1 rounded-xl border border-input bg-background px-3 py-2"
+            className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2"
           />
           <button
             onClick={() => {
@@ -336,8 +668,8 @@ function QuickTab() {
             <Plus className="h-4 w-4" /> Add
           </button>
         </div>
-      </div>
-      <ul className="divide-y divide-border rounded-2xl bg-card ring-1 ring-border">
+      </Panel>
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card ring-1 ring-border">
         {state.quickPhrases.map((q) => (
           <li key={q.id} className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-3">
@@ -346,7 +678,7 @@ function QuickTab() {
             </div>
             <div className="flex items-center gap-2">
               <button
-                onClick={() => speak(q.label)}
+                onClick={() => speak(q.label, state.tts)}
                 className="rounded-lg bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
               >
                 Test
@@ -365,6 +697,8 @@ function QuickTab() {
   );
 }
 
+/* ------------------------------------------------------------------- Voice */
+
 function VoiceTab() {
   const { state, setTTS, setAutoSpeak } = useAAC();
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
@@ -378,86 +712,281 @@ function VoiceTab() {
   }, []);
 
   return (
-    <div className="max-w-xl space-y-6 rounded-2xl bg-card p-6 ring-1 ring-border">
-      <div>
-        <label className="mb-2 block text-sm font-medium">Voice</label>
-        <select
-          value={state.tts.voiceURI ?? ""}
-          onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
-          className="w-full rounded-xl border border-input bg-background px-3 py-2"
+    <Panel>
+      <div className="max-w-xl space-y-6">
+        <div>
+          <label className="mb-2 block text-sm font-medium">Voice</label>
+          <select
+            value={state.tts.voiceURI ?? ""}
+            onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
+            className="w-full rounded-xl border border-input bg-background px-3 py-2"
+          >
+            <option value="">Device default</option>
+            {voices.map((v) => (
+              <option key={v.voiceURI} value={v.voiceURI}>
+                {v.name} ({v.lang})
+              </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="mb-2 block text-sm font-medium">
+            Speed: {state.tts.rate.toFixed(2)}
+          </label>
+          <input
+            type="range"
+            min={0.5}
+            max={1.5}
+            step={0.05}
+            value={state.tts.rate}
+            onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <div>
+          <label className="mb-2 block text-sm font-medium">
+            Pitch: {state.tts.pitch.toFixed(2)}
+          </label>
+          <input
+            type="range"
+            min={0.5}
+            max={1.5}
+            step={0.05}
+            value={state.tts.pitch}
+            onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
+            className="w-full"
+          />
+        </div>
+        <ToggleRow
+          label="Speak each card as it's tapped"
+          checked={state.autoSpeak}
+          onChange={setAutoSpeak}
+        />
+        <button
+          onClick={() => speak("Hello, I am your voice.", state.tts)}
+          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
         >
-          <option value="">Device default</option>
-          {voices.map((v) => (
-            <option key={v.voiceURI} value={v.voiceURI}>
-              {v.name} ({v.lang})
-            </option>
-          ))}
-        </select>
+          <Volume2 className="h-4 w-4" /> Test voice
+        </button>
       </div>
-      <div>
-        <label className="mb-2 block text-sm font-medium">Speed: {state.tts.rate.toFixed(2)}</label>
-        <input
-          type="range"
-          min={0.5}
-          max={1.5}
-          step={0.05}
-          value={state.tts.rate}
-          onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
-          className="w-full"
-        />
-      </div>
-      <div>
-        <label className="mb-2 block text-sm font-medium">Pitch: {state.tts.pitch.toFixed(2)}</label>
-        <input
-          type="range"
-          min={0.5}
-          max={1.5}
-          step={0.05}
-          value={state.tts.pitch}
-          onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
-          className="w-full"
-        />
-      </div>
-      <ToggleRow
-        label="Speak each card as it's tapped"
-        checked={state.autoSpeak}
-        onChange={setAutoSpeak}
-      />
-      <button
-        onClick={() => speak("Hello, I am your voice.", state.tts)}
-        className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
-      >
-        <Volume2 className="h-4 w-4" /> Test voice
-      </button>
-    </div>
+    </Panel>
   );
 }
 
+/* -------------------------------------------------------------- Appearance */
+
 function AppearanceTab() {
-  const { state, setTheme, setDensity, setShowLabels } = useAAC();
+  const { state, setTheme, setBackground, setDensity, setShowLabels } = useAAC();
+  const bg = state.background;
   const densities: { id: Density; label: string; hint: string }[] = [
     { id: "cozy", label: "Cozy", hint: "Fewer, bigger buttons" },
     { id: "regular", label: "Regular", hint: "Balanced" },
     { id: "dense", label: "Dense", hint: "More on screen" },
   ];
+  const modes: { id: BackgroundMode; label: string }[] = [
+    { id: "theme", label: "Theme default" },
+    { id: "color", label: "Solid colour" },
+    { id: "gradient", label: "Gradient" },
+    { id: "pattern", label: "Pattern" },
+  ];
+
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
+      {/* Live preview */}
+      <Panel>
+        <div className="mb-4 flex items-center gap-2">
+          <ImageIcon className="h-5 w-5 text-primary" />
+          <h2 className="text-lg font-semibold">Live board preview</h2>
+        </div>
+        <div
+          className="overflow-hidden rounded-2xl ring-1 ring-border"
+          style={backgroundStyle(bg)}
+        >
+          <div className="border-b border-border/60 bg-card/80 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
+            Tap a picture to start talking…
+          </div>
+          <div className="grid grid-cols-3 gap-3 p-4 sm:grid-cols-4">
+            {state.categories.slice(0, 8).map((cat) => (
+              <div
+                key={cat.id}
+                className="flex aspect-square flex-col items-center justify-center gap-1 rounded-2xl shadow-sm"
+                style={
+                  cat.color
+                    ? { backgroundColor: cat.color, color: "#26221c" }
+                    : {
+                        backgroundColor: `var(--tone-${cat.tone}-bg)`,
+                        color: `var(--tone-${cat.tone}-fg)`,
+                      }
+                }
+              >
+                <span className="text-2xl sm:text-3xl">{cat.emoji}</span>
+                {state.showLabels && (
+                  <span className="px-1 text-center text-[10px] font-semibold leading-tight">
+                    {cat.name}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Changes below update this preview and the child board instantly.
+        </p>
+      </Panel>
+
+      <Panel title="Background style">
+        <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {modes.map((m) => (
+            <button
+              key={m.id}
+              onClick={() => setBackground({ mode: m.id })}
+              className={cn(
+                "rounded-xl border px-3 py-2.5 text-sm font-medium transition",
+                bg.mode === m.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+              )}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {bg.mode !== "theme" && (
+          <div className="space-y-5">
+            <div>
+              <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
+                Base colour
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {COLOR_SWATCHES.map((c) => (
+                  <button
+                    key={c}
+                    onClick={() => setBackground({ color: c })}
+                    aria-label={`Base colour ${c}`}
+                    className={cn(
+                      "h-9 w-9 rounded-full ring-2 transition",
+                      bg.color === c ? "ring-primary" : "ring-border",
+                    )}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+                <input
+                  type="color"
+                  value={bg.color}
+                  onChange={(e) => setBackground({ color: e.target.value })}
+                  className="h-9 w-12 cursor-pointer rounded-md border border-input bg-background"
+                />
+              </div>
+            </div>
+
+            {(bg.mode === "gradient" || bg.mode === "pattern") && (
+              <div>
+                <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
+                  {bg.mode === "gradient" ? "Second colour" : "Pattern colour"}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {INK_SWATCHES.map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setBackground({ color2: c })}
+                      aria-label={`Accent colour ${c}`}
+                      className={cn(
+                        "h-9 w-9 rounded-full ring-2 transition",
+                        bg.color2 === c ? "ring-primary" : "ring-border",
+                      )}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={bg.color2}
+                    onChange={(e) => setBackground({ color2: e.target.value })}
+                    className="h-9 w-12 cursor-pointer rounded-md border border-input bg-background"
+                  />
+                </div>
+              </div>
+            )}
+
+            {bg.mode === "pattern" && (
+              <>
+                <div>
+                  <div className="mb-2 text-xs uppercase tracking-wide text-muted-foreground">
+                    Pattern
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                    {PATTERNS.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => setBackground({ pattern: p.id as PatternId })}
+                        className={cn(
+                          "overflow-hidden rounded-xl border text-left transition",
+                          bg.pattern === p.id
+                            ? "border-primary ring-2 ring-primary/40"
+                            : "border-border hover:border-primary/50",
+                        )}
+                      >
+                        <div
+                          className="h-14"
+                          style={backgroundStyle({ ...bg, mode: "pattern", pattern: p.id })}
+                        />
+                        <div className="px-2 py-1.5 text-xs font-medium">{p.name}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-2 block text-sm font-medium">
+                      Pattern size: {bg.scale}px
+                    </label>
+                    <input
+                      type="range"
+                      min={10}
+                      max={90}
+                      step={2}
+                      value={bg.scale}
+                      onChange={(e) => setBackground({ scale: parseInt(e.target.value, 10) })}
+                      className="w-full"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-2 block text-sm font-medium">
+                      Strength: {Math.round(bg.opacity * 100)}%
+                    </label>
+                    <input
+                      type="range"
+                      min={5}
+                      max={100}
+                      step={5}
+                      value={Math.round(bg.opacity * 100)}
+                      onChange={(e) =>
+                        setBackground({ opacity: parseInt(e.target.value, 10) / 100 })
+                      }
+                      className="w-full"
+                    />
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </Panel>
+
+      <Panel>
         <div className="mb-4 flex items-center gap-2">
           <Palette className="h-5 w-5 text-primary" />
-          <h2 className="text-lg font-semibold">Background theme</h2>
+          <h2 className="text-lg font-semibold">Colour theme</h2>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {THEMES.map((t) => (
             <button
               key={t.id}
               onClick={() => setTheme(t.id as ThemeId)}
-              className={
-                "group flex flex-col overflow-hidden rounded-2xl border text-left transition " +
-                (state.theme === t.id
+              className={cn(
+                "flex flex-col overflow-hidden rounded-2xl border text-left transition",
+                state.theme === t.id
                   ? "border-primary ring-2 ring-primary/40"
-                  : "border-border hover:border-primary/50")
-              }
+                  : "border-border hover:border-primary/50",
+              )}
             >
               <div className="flex h-16">
                 {t.swatches.map((c, i) => (
@@ -474,39 +1003,38 @@ function AppearanceTab() {
             </button>
           ))}
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Button size</h2>
+      <Panel title="Button size">
         <div className="grid grid-cols-3 gap-2">
           {densities.map((d) => (
             <button
               key={d.id}
               onClick={() => setDensity(d.id)}
-              className={
-                "rounded-xl border px-3 py-3 text-left transition " +
-                (state.density === d.id
-                  ? "border-primary bg-primary/10"
-                  : "border-input hover:bg-accent")
-              }
+              className={cn(
+                "rounded-xl border px-3 py-3 text-left transition",
+                state.density === d.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+              )}
             >
               <div className="text-sm font-semibold">{d.label}</div>
               <div className="text-xs text-muted-foreground">{d.hint}</div>
             </button>
           ))}
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
+      <Panel>
         <ToggleRow
           label="Show word labels under pictures"
           checked={state.showLabels}
           onChange={setShowLabels}
         />
-      </div>
+      </Panel>
     </div>
   );
 }
+
+/* ---------------------------------------------------------------- Language */
 
 const LANG_LIST: { id: UILang; name: string; hint: string }[] = [
   { id: "en", name: "English", hint: "en-*" },
@@ -531,28 +1059,25 @@ function LanguageTab() {
 
   return (
     <div className="max-w-xl space-y-6">
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Preferred language</h2>
+      <Panel title="Preferred language">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {LANG_LIST.map((l) => (
             <button
               key={l.id}
               onClick={() => setUILang(l.id)}
-              className={
-                "rounded-xl border px-3 py-2 text-left transition " +
-                (state.uiLang === l.id
-                  ? "border-primary bg-primary/10"
-                  : "border-input hover:bg-accent")
-              }
+              className={cn(
+                "rounded-xl border px-3 py-2 text-left transition",
+                state.uiLang === l.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+              )}
             >
               <div className="text-sm font-semibold">{l.name}</div>
               <div className="text-xs text-muted-foreground">{l.hint}</div>
             </button>
           ))}
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
+      <Panel>
         <h3 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">
           Voices available on this device ({matches.length})
         </h3>
@@ -566,12 +1091,12 @@ function LanguageTab() {
               <button
                 key={v.voiceURI}
                 onClick={() => setTTS({ ...state.tts, voiceURI: v.voiceURI })}
-                className={
-                  "flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left " +
-                  (state.tts.voiceURI === v.voiceURI
+                className={cn(
+                  "flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left",
+                  state.tts.voiceURI === v.voiceURI
                     ? "border-primary bg-primary/10"
-                    : "border-input hover:bg-accent")
-                }
+                    : "border-input hover:bg-accent",
+                )}
               >
                 <span className="text-sm">
                   {v.name} <span className="text-muted-foreground">({v.lang})</span>
@@ -581,13 +1106,16 @@ function LanguageTab() {
             ))}
           </div>
         )}
-      </div>
+      </Panel>
     </div>
   );
 }
 
+/* ------------------------------------------------------------------- Usage */
+
 function UsageTab() {
   const { state, clearUsage } = useAAC();
+  const { role } = useAuth();
   const rows = useMemo(() => {
     const all = [
       ...state.cards,
@@ -601,22 +1129,53 @@ function UsageTab() {
   const max = rows[0]?.count ?? 1;
   const total = rows.reduce((n, r) => n + r.count, 0);
 
+  const byTopic = useMemo(() => {
+    const m: Record<string, number> = {};
+    rows.forEach((r) => (m[r.categoryId] = (m[r.categoryId] ?? 0) + r.count));
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  }, [rows]);
+
+  const exportCsv = () => {
+    const csv = [
+      "label,topic,count",
+      ...rows.map((r) => `"${r.label}","${r.categoryId}",${r.count}`),
+    ].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `talktiles-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Words spoken" value={total} />
-        <Stat label="Unique cards used" value={rows.length} />
+        <Stat label="Unique cards" value={rows.length} />
         <Stat label="Top word" value={rows[0]?.label ?? "—"} />
+        <Stat label="Top topic" value={byTopic[0]?.[0] ?? "—"} />
       </div>
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <div className="mb-4 flex items-center justify-between">
+
+      <Panel>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Most used words</h2>
-          <button
-            onClick={clearUsage}
-            className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
-          >
-            Reset counts
-          </button>
+          <div className="flex gap-2">
+            <button
+              onClick={exportCsv}
+              className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
+            >
+              Export CSV
+            </button>
+            {can(role, "usage.reset") && (
+              <button
+                onClick={clearUsage}
+                className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
+              >
+                Reset counts
+              </button>
+            )}
+          </div>
         </div>
         {rows.length === 0 ? (
           <p className="text-sm text-muted-foreground">No usage yet.</p>
@@ -640,7 +1199,7 @@ function UsageTab() {
         <p className="mt-4 text-xs text-muted-foreground">
           All data stays on this device. Nothing is uploaded.
         </p>
-      </div>
+      </Panel>
     </div>
   );
 }
@@ -649,74 +1208,243 @@ function Stat({ label, value }: { label: string; value: number | string }) {
   return (
     <div className="rounded-2xl bg-card p-4 ring-1 ring-border">
       <div className="text-xs uppercase tracking-wide text-muted-foreground">{label}</div>
-      <div className="mt-1 truncate text-2xl font-semibold">{value}</div>
+      <div className="mt-1 truncate text-2xl font-semibold capitalize">{value}</div>
     </div>
   );
 }
 
+/* ------------------------------------------------------------------ Backup */
+
 function BackupTab() {
   const { exportData, importData } = useAAC();
+  const { role } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
+  const [pass, setPass] = useState("");
+  const [encrypt, setEncrypt] = useState(true);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const doExport = () => {
-    const json = exportData();
-    const blob = new Blob([json], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
+  const download = (text: string, ext: string) => {
+    const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `talktiles-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `talktiles-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
-    setMsg("Backup downloaded.");
+  };
+
+  const doExport = async () => {
+    setErr(null);
+    setMsg(null);
+    try {
+      setBusy(true);
+      const json = exportData();
+      if (encrypt) {
+        if (pass.length < 8) throw new Error("Use a passphrase of at least 8 characters.");
+        download(await encryptBackup(json, pass), "tt.json");
+        setMsg("Encrypted backup downloaded (AES-256-GCM).");
+      } else {
+        download(json, "json");
+        setMsg("Plain backup downloaded — keep it somewhere safe.");
+      }
+      writeAudit(role ?? "unknown", encrypt ? "Exported encrypted backup" : "Exported plain backup");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const doImport = async (file: File) => {
+    setErr(null);
+    setMsg(null);
     try {
+      setBusy(true);
       const text = await file.text();
-      importData(text);
+      const json = isEnvelope(text) ? await decryptBackup(text, pass) : text;
+      importData(json);
       setMsg("Backup restored.");
-    } catch {
-      setMsg("Could not read that file.");
+      writeAudit(role ?? "unknown", "Restored a backup");
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <div className="max-w-xl space-y-4 rounded-2xl bg-card p-6 ring-1 ring-border">
-      <h2 className="text-lg font-semibold">Backup & restore</h2>
-      <p className="text-sm text-muted-foreground">
-        Save a copy of all cards, favorites, phrases, and settings — then move it to another device
-        or restore later.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button
-          onClick={doExport}
-          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
-        >
-          <Download className="h-4 w-4" /> Export backup
-        </button>
-        <button
-          onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
-        >
-          <Upload className="h-4 w-4" /> Import backup
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json"
-          className="hidden"
-          onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) doImport(f);
-            e.currentTarget.value = "";
-          }}
-        />
-      </div>
-      {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
+    <div className="max-w-xl space-y-6">
+      <Panel title="Encrypted backup & restore">
+        <p className="text-sm text-muted-foreground">
+          Backups contain every topic, card, phrase, favourite and setting. Encrypted files use
+          AES-256-GCM with a key derived from your passphrase (PBKDF2, 250k rounds) — the passphrase
+          is never stored, so keep it safe.
+        </p>
+
+        <div className="mt-4 space-y-3">
+          <ToggleRow label="Encrypt the backup file" checked={encrypt} onChange={setEncrypt} />
+          <input
+            type="password"
+            value={pass}
+            onChange={(e) => setPass(e.target.value)}
+            placeholder="Backup passphrase (min 8 characters)"
+            className="w-full rounded-xl border border-input bg-background px-3 py-2"
+          />
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {can(role, "backup.export") && (
+            <button
+              disabled={busy}
+              onClick={doExport}
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110 disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" /> Export backup
+            </button>
+          )}
+          {can(role, "backup.import") ? (
+            <button
+              disabled={busy}
+              onClick={() => fileRef.current?.click()}
+              className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent disabled:opacity-50"
+            >
+              <Upload className="h-4 w-4" /> Import backup
+            </button>
+          ) : (
+            <span className="self-center text-xs text-muted-foreground">
+              Your role cannot restore backups.
+            </span>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) doImport(f);
+              e.currentTarget.value = "";
+            }}
+          />
+        </div>
+        {msg && <p className="mt-3 text-sm text-primary">{msg}</p>}
+        {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
+      </Panel>
     </div>
   );
 }
+
+/* ------------------------------------------------------------------ Access */
+
+function AccessTab() {
+  const { role, setRole, state } = useAuth();
+  const roles: Role[] = ["admin", "parent", "therapist", "child"];
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Role-based access control">
+        <p className="mb-4 text-sm text-muted-foreground">
+          The signed-in profile ({state.user?.email ?? "—"}) is currently{" "}
+          <strong>{role ? ROLE_LABEL[role] : "unassigned"}</strong>. Switching roles immediately
+          changes which dashboard sections are available.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {roles.map((r) => (
+            <button
+              key={r}
+              onClick={() => {
+                setRole(r);
+                writeAudit(role ?? "unknown", `Switched active role to ${r}`);
+              }}
+              className={cn(
+                "rounded-2xl border p-4 text-left transition",
+                role === r ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+              )}
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-semibold">{ROLE_LABEL[r]}</span>
+                {role === r && <Check className="h-4 w-4 text-primary" />}
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">{ROLE_BLURB[r]}</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                {ROLE_PERMISSIONS[r].length} permissions
+              </p>
+            </button>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel title="Permission matrix">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr className="text-left text-xs uppercase tracking-wide text-muted-foreground">
+                <th className="py-2 pr-3">Capability</th>
+                {roles.map((r) => (
+                  <th key={r} className="px-2 py-2 text-center capitalize">
+                    {r}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {ROLE_PERMISSIONS.admin.map((p) => (
+                <tr key={p}>
+                  <td className="py-2 pr-3 font-medium">{p}</td>
+                  {roles.map((r) => (
+                    <td key={r} className="px-2 py-2 text-center">
+                      {can(r, p) ? (
+                        <Check className="mx-auto h-4 w-4 text-primary" />
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- Audit */
+
+function AuditTab() {
+  const { state, clearAudit } = useAAC();
+  return (
+    <Panel>
+      <div className="mb-4 flex items-center justify-between">
+        <h2 className="text-lg font-semibold">Audit log ({state.audit.length})</h2>
+        <button
+          onClick={clearAudit}
+          className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
+        >
+          Clear
+        </button>
+      </div>
+      {state.audit.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No changes recorded yet.</p>
+      ) : (
+        <ul className="divide-y divide-border text-sm">
+          {state.audit.map((a) => (
+            <li key={a.id} className="flex items-center justify-between gap-3 py-2">
+              <span>{a.action}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {a.actor} · {new Date(a.at).toLocaleString()}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
+  );
+}
+
+/* ----------------------------------------------------------------- Account */
 
 function AccountTab() {
   const { state, logout, changePassword, deleteAccount } = useAuth();
@@ -730,15 +1458,14 @@ function AccountTab() {
 
   return (
     <div className="max-w-xl space-y-6">
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Signed in as</h2>
+      <Panel title="Signed in as">
         {state.user ? (
           <div className="flex items-center justify-between gap-3">
             <div>
               <div className="font-medium">{state.user.name}</div>
               <div className="text-sm text-muted-foreground">{state.user.email}</div>
-              <div className="mt-1 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs capitalize text-secondary-foreground">
-                {state.user.role}
+              <div className="mt-1 inline-block rounded-full bg-secondary px-2 py-0.5 text-xs text-secondary-foreground">
+                {ROLE_LABEL[state.user.role]}
               </div>
             </div>
             <button
@@ -754,10 +1481,9 @@ function AccountTab() {
         ) : (
           <p className="text-sm text-muted-foreground">Not signed in.</p>
         )}
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Change password</h2>
+      <Panel title="Change password">
         <div className="space-y-2">
           <input
             type="password"
@@ -793,16 +1519,16 @@ function AccountTab() {
               ].map((c) => (
                 <li
                   key={c.label}
-                  className={
-                    "flex items-center gap-1.5 " +
-                    (c.ok ? "text-primary" : "text-muted-foreground")
-                  }
+                  className={cn(
+                    "flex items-center gap-1.5",
+                    c.ok ? "text-primary" : "text-muted-foreground",
+                  )}
                 >
                   <span
-                    className={
-                      "inline-block h-1.5 w-1.5 rounded-full " +
-                      (c.ok ? "bg-primary" : "bg-muted-foreground/40")
-                    }
+                    className={cn(
+                      "inline-block h-1.5 w-1.5 rounded-full",
+                      c.ok ? "bg-primary" : "bg-muted-foreground/40",
+                    )}
                   />
                   {c.label}
                 </li>
@@ -821,6 +1547,7 @@ function AccountTab() {
                 setPw("");
                 setPw2("");
                 setMsg("Password updated.");
+                writeAudit(state.user?.role ?? "unknown", "Changed account password");
               } catch (e) {
                 setErr((e as Error).message);
               }
@@ -832,9 +1559,9 @@ function AccountTab() {
           {msg && <p className="text-sm text-primary">{msg}</p>}
           {err && <p className="text-sm text-destructive">{err}</p>}
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-destructive/40">
+      <section className="rounded-2xl bg-card p-6 ring-1 ring-destructive/40">
         <h2 className="mb-2 text-lg font-semibold text-destructive">Delete account</h2>
         <p className="mb-3 text-sm text-muted-foreground">
           Removes the account from this device. Board data and cards stay unless you reset them.
@@ -850,21 +1577,25 @@ function AccountTab() {
         >
           Delete account
         </button>
-      </div>
+      </section>
     </div>
   );
 }
 
+/* ---------------------------------------------------------------- Security */
+
+const TIMEOUTS = [0, 2, 5, 10, 15, 30];
+
 function SecurityTab() {
-  const { state, setPin, resetAll } = useAAC();
+  const { state, setPin, resetAll, setSessionTimeout } = useAAC();
+  const { role, lockSession: lockNow } = useAuth();
   const [pin1, setPin1] = useState("");
   const [pin2, setPin2] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
 
   return (
     <div className="max-w-xl space-y-6">
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-3 text-lg font-semibold">Change parent PIN</h2>
+      <Panel title="Change parent PIN">
         <div className="space-y-2">
           <input
             type="password"
@@ -890,40 +1621,73 @@ function SecurityTab() {
               setPin1("");
               setPin2("");
               setMsg("PIN updated.");
+              writeAudit(role ?? "unknown", "Changed the parent PIN");
             }}
             className="rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
           >
             Save PIN
           </button>
           {msg && <p className="text-sm text-muted-foreground">{msg}</p>}
-          <p className="text-xs text-muted-foreground">Current PIN length: {state.pin.length}</p>
         </div>
-      </div>
+      </Panel>
 
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-border">
-        <h2 className="mb-2 text-lg font-semibold">Privacy</h2>
-        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>Cards, favorites, and usage stay on this device only.</li>
-          <li>No accounts, no ads, no third-party tracking.</li>
-          <li>The parent area is protected by a local PIN.</li>
-          <li>Passwords are stored as a SHA-256 hash on this device.</li>
-        </ul>
-      </div>
-
-      <div className="rounded-2xl bg-card p-6 ring-1 ring-destructive/40">
-        <h2 className="mb-2 text-lg font-semibold text-destructive">Reset everything</h2>
+      <Panel title="Session timeout & lock">
         <p className="mb-3 text-sm text-muted-foreground">
-          Deletes all custom cards, favorites, usage, theme, and restores the default PIN.
+          After this much inactivity the app locks and asks for the account password again.
         </p>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          {TIMEOUTS.map((t) => (
+            <button
+              key={t}
+              onClick={() => {
+                setSessionTimeout(t);
+                writeAudit(role ?? "unknown", `Set session timeout to ${t || "never"}`);
+              }}
+              className={cn(
+                "rounded-xl border px-2 py-2 text-sm font-medium transition",
+                state.sessionTimeoutMin === t
+                  ? "border-primary bg-primary/10"
+                  : "border-input hover:bg-accent",
+              )}
+            >
+              {t === 0 ? "Never" : `${t}m`}
+            </button>
+          ))}
+        </div>
         <button
-          onClick={() => {
-            if (confirm("Reset TalkTiles to defaults? This cannot be undone.")) resetAll();
-          }}
-          className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
+          onClick={lockNow}
+          className="mt-4 flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
         >
-          Reset all data
+          <Lock className="h-4 w-4" /> Lock session now
         </button>
-      </div>
+      </Panel>
+
+      <Panel title="Privacy">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
+          <li>Topics, cards, favourites and usage stay on this device only.</li>
+          <li>No ads, no third-party tracking, no cloud sync.</li>
+          <li>The dashboard is protected by a local PIN plus role permissions.</li>
+          <li>Passwords are stored as a SHA-256 hash; backups use AES-256-GCM.</li>
+        </ul>
+      </Panel>
+
+      {can(role, "data.reset") && (
+        <section className="rounded-2xl bg-card p-6 ring-1 ring-destructive/40">
+          <h2 className="mb-2 text-lg font-semibold text-destructive">Reset everything</h2>
+          <p className="mb-3 text-sm text-muted-foreground">
+            Deletes all custom topics, cards, favourites, usage, background and restores the default
+            PIN.
+          </p>
+          <button
+            onClick={() => {
+              if (confirm("Reset TalkTiles to defaults? This cannot be undone.")) resetAll();
+            }}
+            className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
+          >
+            Reset all data
+          </button>
+        </section>
+      )}
     </div>
   );
 }
@@ -945,15 +1709,16 @@ function ToggleRow({
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={
-          "relative h-6 w-11 rounded-full transition " + (checked ? "bg-primary" : "bg-muted")
-        }
+        className={cn(
+          "relative h-6 w-11 rounded-full transition",
+          checked ? "bg-primary" : "bg-muted",
+        )}
       >
         <span
-          className={
-            "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition " +
-            (checked ? "left-5" : "left-0.5")
-          }
+          className={cn(
+            "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition",
+            checked ? "left-5" : "left-0.5",
+          )}
         />
       </button>
     </label>
