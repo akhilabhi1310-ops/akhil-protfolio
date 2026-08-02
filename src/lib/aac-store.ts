@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import type { TTSSettings } from "./tts";
 import { defaultTTS } from "./tts";
 import type { ThemeId } from "./themes";
+import type { BackgroundSettings } from "./backgrounds";
+import { defaultBackground } from "./backgrounds";
 
 export type Density = "cozy" | "regular" | "dense";
 export type UILang = "en" | "es" | "fr" | "de" | "hi";
@@ -19,9 +21,18 @@ export type Category = {
   name: string;
   emoji: string;
   tone: string; // token class suffix
+  color?: string; // custom hex background for user-made topics
+  custom?: boolean;
 };
 
 export type QuickPhrase = { id: string; label: string; emoji: string };
+
+export type AuditEntry = {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+};
 
 export type AACState = {
   categories: Category[];
@@ -32,11 +43,14 @@ export type AACState = {
   pin: string;
   tts: TTSSettings;
   theme: ThemeId;
+  background: BackgroundSettings;
   density: Density;
   uiLang: UILang;
   autoSpeak: boolean;
   showLabels: boolean;
   lockedCards: string[]; // card ids that cannot be deleted by child mistakes
+  sessionTimeoutMin: number; // 0 = never
+  audit: AuditEntry[];
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -46,6 +60,16 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "school", name: "School", emoji: "📚", tone: "school" },
   { id: "play", name: "Play", emoji: "🎨", tone: "play" },
   { id: "people", name: "People", emoji: "👨‍👩‍👧", tone: "people" },
+  { id: "animals", name: "Animals", emoji: "🐶", tone: "school", color: "#cfe9d8" },
+  { id: "colors", name: "Colours", emoji: "🌈", tone: "play", color: "#e7d7f5" },
+  { id: "numbers", name: "Numbers", emoji: "🔢", tone: "needs", color: "#cfe1f5" },
+  { id: "letters", name: "Letters", emoji: "🔤", tone: "school", color: "#d9e8c9" },
+  { id: "body", name: "Body & Health", emoji: "🩺", tone: "food", color: "#f6d6d0" },
+  { id: "clothes", name: "Clothes", emoji: "👕", tone: "feelings", color: "#f7e3c2" },
+  { id: "places", name: "Places", emoji: "🏠", tone: "people", color: "#e9e0c6" },
+  { id: "routine", name: "Daily Routine", emoji: "🕒", tone: "needs", color: "#d3e8ea" },
+  { id: "weather", name: "Weather", emoji: "⛅", tone: "play", color: "#dcecf8" },
+  { id: "actions", name: "Actions", emoji: "🏃", tone: "feelings", color: "#f6dfd0" },
 ];
 
 const c = (id: string, label: string, emoji: string, categoryId: string): Card => ({
@@ -102,6 +126,86 @@ export const DEFAULT_CARDS: Card[] = [
   c("pe-dad", "dad", "👨", "people"),
   c("pe-me", "me", "🧒", "people"),
   c("pe-you", "you", "👉", "people"),
+  c("pe-sister", "sister", "👧", "people"),
+  c("pe-brother", "brother", "👦", "people"),
+  // Animals
+  c("a-dog", "dog", "🐶", "animals"),
+  c("a-cat", "cat", "🐱", "animals"),
+  c("a-bird", "bird", "🐦", "animals"),
+  c("a-fish", "fish", "🐟", "animals"),
+  c("a-cow", "cow", "🐮", "animals"),
+  c("a-horse", "horse", "🐴", "animals"),
+  c("a-elephant", "elephant", "🐘", "animals"),
+  c("a-butterfly", "butterfly", "🦋", "animals"),
+  // Colours
+  c("cl-red", "red", "🔴", "colors"),
+  c("cl-blue", "blue", "🔵", "colors"),
+  c("cl-green", "green", "🟢", "colors"),
+  c("cl-yellow", "yellow", "🟡", "colors"),
+  c("cl-purple", "purple", "🟣", "colors"),
+  c("cl-orange", "orange", "🟠", "colors"),
+  c("cl-black", "black", "⚫", "colors"),
+  c("cl-white", "white", "⚪", "colors"),
+  // Numbers
+  c("nu-1", "one", "1️⃣", "numbers"),
+  c("nu-2", "two", "2️⃣", "numbers"),
+  c("nu-3", "three", "3️⃣", "numbers"),
+  c("nu-4", "four", "4️⃣", "numbers"),
+  c("nu-5", "five", "5️⃣", "numbers"),
+  c("nu-many", "many", "🔢", "numbers"),
+  // Letters
+  c("le-a", "A", "🅰️", "letters"),
+  c("le-b", "B", "🅱️", "letters"),
+  c("le-abc", "alphabet", "🔤", "letters"),
+  c("le-name", "my name", "📛", "letters"),
+  c("le-read", "read", "📗", "letters"),
+  c("le-spell", "spell", "🔡", "letters"),
+  // Body & Health
+  c("b-head", "head", "🧠", "body"),
+  c("b-tummy", "tummy", "🫃", "body"),
+  c("b-hand", "hand", "✋", "body"),
+  c("b-foot", "foot", "🦶", "body"),
+  c("b-hurt", "it hurts", "🤕", "body"),
+  c("b-medicine", "medicine", "💊", "body"),
+  c("b-doctor", "doctor", "🩺", "body"),
+  c("b-tooth", "teeth", "🦷", "body"),
+  // Clothes
+  c("c-shirt", "shirt", "👕", "clothes"),
+  c("c-pants", "pants", "👖", "clothes"),
+  c("c-shoes", "shoes", "👟", "clothes"),
+  c("c-socks", "socks", "🧦", "clothes"),
+  c("c-jacket", "jacket", "🧥", "clothes"),
+  c("c-hat", "hat", "🧢", "clothes"),
+  // Places
+  c("pl-home", "home", "🏠", "places"),
+  c("pl-school", "school", "🏫", "places"),
+  c("pl-park", "park", "🛝", "places"),
+  c("pl-shop", "shop", "🏬", "places"),
+  c("pl-car", "car", "🚗", "places"),
+  c("pl-hospital", "hospital", "🏥", "places"),
+  // Daily routine
+  c("r-wake", "wake up", "🌅", "routine"),
+  c("r-brush", "brush teeth", "🪥", "routine"),
+  c("r-breakfast", "breakfast", "🥣", "routine"),
+  c("r-bath", "bath", "🛁", "routine"),
+  c("r-bus", "bus", "🚌", "routine"),
+  c("r-bed", "bedtime", "🛏️", "routine"),
+  // Weather
+  c("w-sun", "sunny", "☀️", "weather"),
+  c("w-rain", "rainy", "🌧️", "weather"),
+  c("w-cloud", "cloudy", "☁️", "weather"),
+  c("w-snow", "snow", "❄️", "weather"),
+  c("w-hot", "hot", "🥵", "weather"),
+  c("w-cold", "cold", "🥶", "weather"),
+  // Actions
+  c("ac-go", "go", "🏃", "actions"),
+  c("ac-come", "come", "🙌", "actions"),
+  c("ac-open", "open", "🚪", "actions"),
+  c("ac-give", "give me", "🤲", "actions"),
+  c("ac-look", "look", "👀", "actions"),
+  c("ac-want", "I want", "💭", "actions"),
+  c("ac-like", "I like", "👍", "actions"),
+  c("ac-finish", "finished", "✅", "actions"),
 ];
 
 export const DEFAULT_QUICK: QuickPhrase[] = [
@@ -126,11 +230,14 @@ const initialState: AACState = {
   pin: "1234",
   tts: defaultTTS,
   theme: "cream",
+  background: defaultBackground,
   density: "regular",
   uiLang: "en",
   autoSpeak: true,
   showLabels: true,
   lockedCards: [],
+  sessionTimeoutMin: 10,
+  audit: [],
 };
 
 function load(): AACState {
@@ -139,7 +246,12 @@ function load(): AACState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return initialState;
     const parsed = JSON.parse(raw) as Partial<AACState>;
-    return { ...initialState, ...parsed };
+    return {
+      ...initialState,
+      ...parsed,
+      background: { ...defaultBackground, ...(parsed.background ?? {}) },
+      tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
+    };
   } catch {
     return initialState;
   }
@@ -167,6 +279,17 @@ function setState(updater: (s: AACState) => AACState) {
   current = updater(getState());
   save(current);
   listeners.forEach((l) => l());
+}
+
+/** Append an audit entry. Safe to call from anywhere. */
+export function audit(actor: string, action: string) {
+  setState((s) => ({
+    ...s,
+    audit: [
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), actor, action },
+      ...s.audit,
+    ].slice(0, 300),
+  }));
 }
 
 export function useAAC() {
@@ -216,6 +339,27 @@ export function useAAC() {
     }));
   }, []);
 
+  const addCategory = useCallback((cat: Omit<Category, "id" | "custom">) => {
+    const id = `topic-${Date.now()}`;
+    setState((s) => ({ ...s, categories: [...s.categories, { ...cat, id, custom: true }] }));
+    return id;
+  }, []);
+
+  const updateCategory = useCallback((id: string, patch: Partial<Category>) => {
+    setState((s) => ({
+      ...s,
+      categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    }));
+  }, []);
+
+  const deleteCategory = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      categories: s.categories.filter((c) => c.id !== id),
+      cards: s.cards.filter((c) => c.categoryId !== id),
+    }));
+  }, []);
+
   const addQuick = useCallback((q: Omit<QuickPhrase, "id">) => {
     setState((s) => ({
       ...s,
@@ -229,10 +373,7 @@ export function useAAC() {
 
   const setPin = useCallback((pin: string) => setState((s) => ({ ...s, pin })), []);
 
-  const setTTS = useCallback(
-    (tts: TTSSettings) => setState((s) => ({ ...s, tts })),
-    [],
-  );
+  const setTTS = useCallback((tts: TTSSettings) => setState((s) => ({ ...s, tts })), []);
 
   const resetAll = useCallback(() => {
     setState(() => ({ ...initialState }));
@@ -241,6 +382,11 @@ export function useAAC() {
   const clearUsage = useCallback(() => setState((s) => ({ ...s, usage: {} })), []);
 
   const setTheme = useCallback((theme: ThemeId) => setState((s) => ({ ...s, theme })), []);
+  const setBackground = useCallback(
+    (patch: Partial<BackgroundSettings>) =>
+      setState((s) => ({ ...s, background: { ...s.background, ...patch } })),
+    [],
+  );
   const setDensity = useCallback((density: Density) => setState((s) => ({ ...s, density })), []);
   const setUILang = useCallback((uiLang: UILang) => setState((s) => ({ ...s, uiLang })), []);
   const setAutoSpeak = useCallback(
@@ -251,6 +397,11 @@ export function useAAC() {
     (showLabels: boolean) => setState((s) => ({ ...s, showLabels })),
     [],
   );
+  const setSessionTimeout = useCallback(
+    (sessionTimeoutMin: number) => setState((s) => ({ ...s, sessionTimeoutMin })),
+    [],
+  );
+  const clearAudit = useCallback(() => setState((s) => ({ ...s, audit: [] })), []);
   const toggleLock = useCallback((id: string) => {
     setState((s) => ({
       ...s,
@@ -263,7 +414,11 @@ export function useAAC() {
   const exportData = useCallback(() => JSON.stringify(getState(), null, 2), []);
   const importData = useCallback((json: string) => {
     const parsed = JSON.parse(json) as Partial<AACState>;
-    setState(() => ({ ...initialState, ...parsed }));
+    setState(() => ({
+      ...initialState,
+      ...parsed,
+      background: { ...defaultBackground, ...(parsed.background ?? {}) },
+    }));
   }, []);
 
   return {
@@ -273,6 +428,9 @@ export function useAAC() {
     addCard,
     updateCard,
     deleteCard,
+    addCategory,
+    updateCategory,
+    deleteCategory,
     addQuick,
     deleteQuick,
     setPin,
@@ -280,12 +438,16 @@ export function useAAC() {
     resetAll,
     clearUsage,
     setTheme,
+    setBackground,
     setDensity,
     setUILang,
     setAutoSpeak,
     setShowLabels,
+    setSessionTimeout,
+    clearAudit,
     toggleLock,
     exportData,
     importData,
+    audit,
   };
 }
