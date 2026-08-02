@@ -15,6 +15,8 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { useAuth } from "../lib/auth-store";
 import { useAAC } from "../lib/aac-store";
+import { SessionGuard } from "../components/session-guard";
+
 
 function NotFoundComponent() {
   return (
