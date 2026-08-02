@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
+import type { Role } from "./rbac";
 
-export type Role = "parent" | "therapist";
+export type { Role };
 
 export type AuthUser = {
   name: string;
@@ -13,11 +14,13 @@ export type AuthUser = {
 export type AuthState = {
   user: AuthUser | null;
   loggedIn: boolean;
+  lastActivity: number;
+  lockedOut: boolean; // session timed out — needs password again
 };
 
 const KEY = "aac-auth-v1";
 
-const initial: AuthState = { user: null, loggedIn: false };
+const initial: AuthState = { user: null, loggedIn: false, lastActivity: 0, lockedOut: false };
 
 function load(): AuthState {
   if (typeof window === "undefined") return initial;
@@ -49,6 +52,18 @@ function set(u: (s: AuthState) => AuthState) {
   current = u(get());
   save(current);
   listeners.forEach((l) => l());
+}
+
+export function touchSession() {
+  const s = get();
+  if (!s.loggedIn || s.lockedOut) return;
+  // avoid write storms
+  if (Date.now() - s.lastActivity < 15_000) return;
+  set((x) => ({ ...x, lastActivity: Date.now() }));
+}
+
+export function lockSession() {
+  set((s) => (s.loggedIn ? { ...s, lockedOut: true } : s));
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -99,7 +114,7 @@ export function useAuth() {
         passwordHash,
         createdAt: Date.now(),
       };
-      set(() => ({ user, loggedIn: true }));
+      set(() => ({ user, loggedIn: true, lastActivity: Date.now(), lockedOut: false }));
     },
     [],
   );
@@ -110,15 +125,31 @@ export function useAuth() {
     if (s.user.email !== email.trim().toLowerCase()) throw new Error("Email does not match.");
     const h = await hashPassword(password);
     if (h !== s.user.passwordHash) throw new Error("Incorrect password.");
-    set((x) => ({ ...x, loggedIn: true }));
+    set((x) => ({ ...x, loggedIn: true, lockedOut: false, lastActivity: Date.now() }));
   }, []);
 
-  const logout = useCallback(() => set((s) => ({ ...s, loggedIn: false })), []);
-
-  const changePassword = useCallback(async (current: string, next: string) => {
+  /** Re-enter password after a session timeout, without leaving the app. */
+  const unlock = useCallback(async (password: string) => {
     const s = get();
     if (!s.user) throw new Error("No account");
-    const h = await hashPassword(current);
+    const h = await hashPassword(password);
+    if (h !== s.user.passwordHash) throw new Error("Incorrect password.");
+    set((x) => ({ ...x, lockedOut: false, lastActivity: Date.now() }));
+  }, []);
+
+  const logout = useCallback(
+    () => set((s) => ({ ...s, loggedIn: false, lockedOut: false, lastActivity: 0 })),
+    [],
+  );
+
+  const setRole = useCallback((role: Role) => {
+    set((s) => (s.user ? { ...s, user: { ...s.user, role } } : s));
+  }, []);
+
+  const changePassword = useCallback(async (currentPw: string, next: string) => {
+    const s = get();
+    if (!s.user) throw new Error("No account");
+    const h = await hashPassword(currentPw);
     if (h !== s.user.passwordHash) throw new Error("Current password is incorrect.");
     const errs = validatePassword(next);
     if (errs.length) throw new Error(errs.join(", "));
@@ -131,5 +162,17 @@ export function useAuth() {
     set(() => initial);
   }, []);
 
-  return { state, signUp, login, logout, changePassword, deleteAccount };
+  return {
+    state,
+    role: state.user?.role ?? null,
+    signUp,
+    login,
+    unlock,
+    logout,
+    setRole,
+    changePassword,
+    deleteAccount,
+    touchSession,
+    lockSession,
+  };
 }
