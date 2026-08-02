@@ -128,10 +128,12 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <ThemeApplier />
       <AuthGate />
+      <SessionGuard />
       <Outlet />
     </QueryClientProvider>
   );
 }
+
 
 function ThemeApplier() {
   const { state } = useAAC();
