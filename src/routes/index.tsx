@@ -11,7 +11,8 @@ import {
   Heart,
   Zap,
 } from "lucide-react";
-import { useAAC, type Card } from "@/lib/aac-store";
+import { useAAC, type Card, type Category } from "@/lib/aac-store";
+import { backgroundStyle } from "@/lib/backgrounds";
 import { speak, stopSpeaking } from "@/lib/tts";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/")({
       {
         property: "og:description",
         content:
-          "Tap pictures to build sentences and speak. Custom cards, favorites, and a locked parent area.",
+          "Tap pictures to build sentences and speak. Custom topics, favorites, and a locked parent area.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -43,6 +44,17 @@ type View =
   | { kind: "favorites" }
   | { kind: "emergency" };
 
+export function gridColsFor(density: string) {
+  if (density === "cozy") return "grid-cols-2 sm:grid-cols-2 md:grid-cols-3";
+  if (density === "dense") return "grid-cols-3 sm:grid-cols-4 md:grid-cols-6";
+  return "grid-cols-2 sm:grid-cols-3 md:grid-cols-4";
+}
+
+export function categoryStyle(cat: Pick<Category, "tone" | "color">): React.CSSProperties {
+  if (cat.color) return { backgroundColor: cat.color, color: "#26221c" };
+  return toneStyle(cat.tone);
+}
+
 function BoardPage() {
   const { state, recordUsage, toggleFavorite } = useAAC();
   const [view, setView] = useState<View>({ kind: "home" });
@@ -51,7 +63,7 @@ function BoardPage() {
   const addToSentence = (card: Card) => {
     setSentence((s) => [...s, card]);
     recordUsage(card.id);
-    speak(card.label, state.tts);
+    if (state.autoSpeak) speak(card.label, state.tts);
   };
 
   const speakSentence = () => {
@@ -66,16 +78,17 @@ function BoardPage() {
 
   const backspace = () => setSentence((s) => s.slice(0, -1));
 
-  const cardsIn = (categoryId: string) =>
-    state.cards.filter((c) => c.categoryId === categoryId);
+  const cardsIn = (categoryId: string) => state.cards.filter((c) => c.categoryId === categoryId);
 
   const favoriteCards = useMemo(
     () => state.cards.filter((c) => state.favorites.includes(c.id)),
     [state.cards, state.favorites],
   );
 
+  const cols = gridColsFor(state.density);
+
   return (
-    <div className="min-h-dvh flex flex-col bg-background">
+    <div className="flex min-h-dvh flex-col bg-background" style={backgroundStyle(state.background)}>
       {/* Sentence strip */}
       <div className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
@@ -145,32 +158,34 @@ function BoardPage() {
         {view.kind === "home" && (
           <>
             <SectionHeading title="Choose a topic" icon={<Home className="h-5 w-5" />} />
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+            <div className={cn("grid gap-3 sm:gap-4", cols)}>
               {state.categories.map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => setView({ kind: "category", id: cat.id })}
-                  style={toneStyle(cat.tone)}
+                  style={categoryStyle(cat)}
                   className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
                 >
-                  <span className="text-6xl sm:text-7xl">{cat.emoji}</span>
-                  <span className="text-lg font-semibold sm:text-xl">{cat.name}</span>
+                  <span className="text-5xl sm:text-6xl">{cat.emoji}</span>
+                  {state.showLabels && (
+                    <span className="text-base font-semibold sm:text-lg">{cat.name}</span>
+                  )}
                 </button>
               ))}
               <button
                 onClick={() => setView({ kind: "favorites" })}
                 className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl bg-card p-4 text-center shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Heart className="h-14 w-14 text-primary sm:h-16 sm:w-16" fill="currentColor" />
-                <span className="text-lg font-semibold sm:text-xl">Favorites</span>
+                <Heart className="h-12 w-12 text-primary sm:h-14 sm:w-14" fill="currentColor" />
+                {state.showLabels && <span className="text-base font-semibold">Favorites</span>}
               </button>
               <button
                 onClick={() => setView({ kind: "emergency" })}
                 style={toneStyle("emergency")}
                 className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
               >
-                <Siren className="h-14 w-14 sm:h-16 sm:w-16" />
-                <span className="text-lg font-semibold sm:text-xl">Emergency</span>
+                <Siren className="h-12 w-12 sm:h-14 sm:w-14" />
+                {state.showLabels && <span className="text-base font-semibold">Emergency</span>}
               </button>
             </div>
           </>
@@ -181,8 +196,12 @@ function BoardPage() {
             categoryId={view.id}
             cards={cardsIn(view.id)}
             categoryName={state.categories.find((c) => c.id === view.id)?.name ?? ""}
-            tone={state.categories.find((c) => c.id === view.id)?.tone ?? "needs"}
+            headStyle={categoryStyle(
+              state.categories.find((c) => c.id === view.id) ?? { tone: "needs" },
+            )}
             favorites={state.favorites}
+            cols={cols}
+            showLabels={state.showLabels}
             onBack={() => setView({ kind: "home" })}
             onPick={addToSentence}
             onFav={toggleFavorite}
@@ -197,6 +216,8 @@ function BoardPage() {
               <CardGrid
                 cards={favoriteCards}
                 favorites={state.favorites}
+                cols={cols}
+                showLabels={state.showLabels}
                 onPick={addToSentence}
                 onFav={toggleFavorite}
               />
@@ -206,7 +227,7 @@ function BoardPage() {
 
         {view.kind === "emergency" && (
           <SubView title="Emergency" onBack={() => setView({ kind: "home" })}>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className={cn("grid gap-3", cols)}>
               {EMERGENCY_ITEMS.map((e) => (
                 <button
                   key={e.label}
@@ -216,8 +237,8 @@ function BoardPage() {
                   style={toneStyle("emergency")}
                   className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md hover:brightness-110 active:scale-95"
                 >
-                  <span className="text-6xl">{e.emoji}</span>
-                  <span className="text-lg font-semibold">{e.label}</span>
+                  <span className="text-5xl">{e.emoji}</span>
+                  {state.showLabels && <span className="text-base font-semibold">{e.label}</span>}
                 </button>
               ))}
             </div>
@@ -262,29 +283,40 @@ const EMERGENCY_ITEMS = [
 function CategoryView({
   categoryId,
   categoryName,
-  tone,
+  headStyle,
   cards,
   favorites,
+  cols,
+  showLabels,
   onBack,
   onPick,
   onFav,
 }: {
   categoryId: string;
   categoryName: string;
-  tone: string;
+  headStyle: React.CSSProperties;
   cards: Card[];
   favorites: string[];
+  cols: string;
+  showLabels: boolean;
   onBack: () => void;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
 }) {
   void categoryId;
   return (
-    <SubView title={categoryName} tone={tone} onBack={onBack}>
+    <SubView title={categoryName} headStyle={headStyle} onBack={onBack}>
       {cards.length === 0 ? (
         <EmptyHint text="No cards here yet. Add some from the parent area." />
       ) : (
-        <CardGrid cards={cards} favorites={favorites} onPick={onPick} onFav={onFav} />
+        <CardGrid
+          cards={cards}
+          favorites={favorites}
+          cols={cols}
+          showLabels={showLabels}
+          onPick={onPick}
+          onFav={onFav}
+        />
       )}
     </SubView>
   );
@@ -293,16 +325,20 @@ function CategoryView({
 function CardGrid({
   cards,
   favorites,
+  cols,
+  showLabels,
   onPick,
   onFav,
 }: {
   cards: Card[];
   favorites: string[];
+  cols: string;
+  showLabels: boolean;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
 }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+    <div className={cn("grid gap-3", cols)}>
       {cards.map((card) => {
         const fav = favorites.includes(card.id);
         return (
@@ -312,7 +348,9 @@ function CardGrid({
               className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-3xl bg-card p-3 shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.97]"
             >
               <span className="text-5xl sm:text-6xl">{card.emoji}</span>
-              <span className="text-base font-semibold capitalize sm:text-lg">{card.label}</span>
+              {showLabels && (
+                <span className="text-base font-semibold capitalize sm:text-lg">{card.label}</span>
+              )}
             </button>
             <button
               onClick={(e) => {
@@ -336,12 +374,12 @@ function CardGrid({
 
 function SubView({
   title,
-  tone,
+  headStyle,
   onBack,
   children,
 }: {
   title: string;
-  tone?: string;
+  headStyle?: React.CSSProperties;
   onBack: () => void;
   children: React.ReactNode;
 }) {
@@ -354,10 +392,7 @@ function SubView({
         >
           ← Back
         </button>
-        <h1
-          className="rounded-xl px-3 py-1.5 text-xl font-bold sm:text-2xl"
-          style={tone ? toneStyle(tone) : undefined}
-        >
+        <h1 className="rounded-xl px-3 py-1.5 text-xl font-bold sm:text-2xl" style={headStyle}>
           {title}
         </h1>
       </div>
@@ -383,7 +418,7 @@ function EmptyHint({ text }: { text: string }) {
   );
 }
 
-function toneStyle(tone: string): React.CSSProperties {
+export function toneStyle(tone: string): React.CSSProperties {
   return {
     backgroundColor: `var(--tone-${tone}-bg)`,
     color: `var(--tone-${tone}-fg)`,
