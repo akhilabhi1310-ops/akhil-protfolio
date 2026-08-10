@@ -263,3 +263,62 @@
     color: var(--color-foreground);
   }
 }
+
+/* ========= Accessibility: low-vision high contrast ========= */
+[data-contrast="high"] {
+  --background: oklch(0 0 0);
+  --foreground: oklch(1 0 0);
+  --card: oklch(0.12 0 0);
+  --card-foreground: oklch(1 0 0);
+  --popover: oklch(0.12 0 0);
+  --popover-foreground: oklch(1 0 0);
+  --primary: oklch(0.9 0.2 100);
+  --primary-foreground: oklch(0 0 0);
+  --secondary: oklch(0.2 0 0);
+  --secondary-foreground: oklch(1 0 0);
+  --muted: oklch(0.16 0 0);
+  --muted-foreground: oklch(0.92 0 0);
+  --accent: oklch(0.25 0 0);
+  --accent-foreground: oklch(1 0 0);
+  --border: oklch(1 0 0);
+  --input: oklch(0.3 0 0);
+  --ring: oklch(0.9 0.2 100);
+  --tone-needs-bg: oklch(0 0 0);
+  --tone-needs-fg: oklch(0.95 0.19 100);
+  --tone-feelings-bg: oklch(0 0 0);
+  --tone-feelings-fg: oklch(0.95 0.19 100);
+  --tone-food-bg: oklch(0 0 0);
+  --tone-food-fg: oklch(0.95 0.19 100);
+  --tone-school-bg: oklch(0 0 0);
+  --tone-school-fg: oklch(0.95 0.19 100);
+  --tone-play-bg: oklch(0 0 0);
+  --tone-play-fg: oklch(0.95 0.19 100);
+  --tone-people-bg: oklch(0 0 0);
+  --tone-people-fg: oklch(0.95 0.19 100);
+  --tone-emergency-bg: oklch(0.6 0.24 25);
+  --tone-emergency-fg: oklch(1 0 0);
+}
+
+[data-contrast="high"] .aac-tile {
+  outline: 3px solid var(--color-foreground);
+  outline-offset: -3px;
+  background-color: var(--color-card) !important;
+  color: var(--color-card-foreground) !important;
+}
+
+.aac-bigtext .aac-tile-label {
+  font-size: 1.35rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+}
+
+.aac-bigtext .aac-tile-emoji {
+  font-size: 4.5rem;
+  line-height: 1;
+}
+
+.aac-reduce-motion * {
+  transition: none !important;
+  animation: none !important;
+  transform: none !important;
+}

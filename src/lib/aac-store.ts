@@ -4,6 +4,9 @@ import { defaultTTS } from "./tts";
 import type { ThemeId } from "./themes";
 import type { BackgroundSettings } from "./backgrounds";
 import { defaultBackground } from "./backgrounds";
+import type { A11ySettings, ChildProfile } from "./a11y";
+import { defaultA11y, defaultChildren } from "./a11y";
+import type { BoardTemplate } from "./templates";
 
 export type Density = "cozy" | "regular" | "dense";
 export type UILang = "en" | "es" | "fr" | "de" | "hi";
@@ -51,6 +54,9 @@ export type AACState = {
   lockedCards: string[]; // card ids that cannot be deleted by child mistakes
   sessionTimeoutMin: number; // 0 = never
   audit: AuditEntry[];
+  children: ChildProfile[];
+  activeChildId: string;
+  onboarded: boolean;
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -238,6 +244,9 @@ const initialState: AACState = {
   lockedCards: [],
   sessionTimeoutMin: 10,
   audit: [],
+  children: defaultChildren,
+  activeChildId: defaultChildren[0].id,
+  onboarded: false,
 };
 
 function load(): AACState {
@@ -246,9 +255,16 @@ function load(): AACState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return initialState;
     const parsed = JSON.parse(raw) as Partial<AACState>;
+    const children = (parsed.children ?? initialState.children).map((c) => ({
+      ...c,
+      a11y: { ...defaultA11y, ...(c.a11y ?? {}) },
+    }));
     return {
       ...initialState,
       ...parsed,
+      children,
+      activeChildId:
+        children.find((c) => c.id === parsed.activeChildId)?.id ?? children[0]?.id ?? "child-1",
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
       tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
     };
@@ -411,6 +427,99 @@ export function useAAC() {
     }));
   }, []);
 
+  const reorderCategories = useCallback((fromId: string, toId: string) => {
+    setState((s) => {
+      const list = [...s.categories];
+      const from = list.findIndex((c) => c.id === fromId);
+      const to = list.findIndex((c) => c.id === toId);
+      if (from < 0 || to < 0 || from === to) return s;
+      const [moved] = list.splice(from, 1);
+      list.splice(to, 0, moved);
+      return { ...s, categories: list };
+    });
+  }, []);
+
+  const moveCategory = useCallback((id: string, dir: -1 | 1) => {
+    setState((s) => {
+      const list = [...s.categories];
+      const i = list.findIndex((c) => c.id === id);
+      const j = i + dir;
+      if (i < 0 || j < 0 || j >= list.length) return s;
+      [list[i], list[j]] = [list[j], list[i]];
+      return { ...s, categories: list };
+    });
+  }, []);
+
+  const addChild = useCallback((name: string, emoji: string) => {
+    const id = `child-${Date.now()}`;
+    setState((s) => ({
+      ...s,
+      children: [...s.children, { id, name, emoji, a11y: { ...defaultA11y } }],
+      activeChildId: id,
+    }));
+    return id;
+  }, []);
+
+  const updateChild = useCallback((id: string, patch: Partial<Omit<ChildProfile, "a11y">>) => {
+    setState((s) => ({
+      ...s,
+      children: s.children.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    }));
+  }, []);
+
+  const setChildA11y = useCallback((id: string, patch: Partial<A11ySettings>) => {
+    setState((s) => ({
+      ...s,
+      children: s.children.map((c) => (c.id === id ? { ...c, a11y: { ...c.a11y, ...patch } } : c)),
+    }));
+  }, []);
+
+  const deleteChild = useCallback((id: string) => {
+    setState((s) => {
+      if (s.children.length <= 1) return s;
+      const children = s.children.filter((c) => c.id !== id);
+      return {
+        ...s,
+        children,
+        activeChildId: s.activeChildId === id ? children[0].id : s.activeChildId,
+      };
+    });
+  }, []);
+
+  const setActiveChild = useCallback(
+    (activeChildId: string) => setState((s) => ({ ...s, activeChildId })),
+    [],
+  );
+
+  const setOnboarded = useCallback(
+    (onboarded: boolean) => setState((s) => ({ ...s, onboarded })),
+    [],
+  );
+
+  /** Replace the board with a template, or merge it into the current board. */
+  const applyTemplate = useCallback((tpl: BoardTemplate, mode: "replace" | "merge") => {
+    setState((s) => {
+      if (mode === "replace") {
+        return {
+          ...s,
+          categories: tpl.categories.map((c) => ({ ...c })),
+          cards: tpl.cards.map((c) => ({ ...c })),
+          quickPhrases: tpl.quickPhrases.map((q) => ({ ...q })),
+          favorites: [],
+        };
+      }
+      const catIds = new Set(s.categories.map((c) => c.id));
+      const cardIds = new Set(s.cards.map((c) => c.id));
+      const qIds = new Set(s.quickPhrases.map((q) => q.id));
+      return {
+        ...s,
+        categories: [...s.categories, ...tpl.categories.filter((c) => !catIds.has(c.id))],
+        cards: [...s.cards, ...tpl.cards.filter((c) => !cardIds.has(c.id))],
+        quickPhrases: [...s.quickPhrases, ...tpl.quickPhrases.filter((q) => !qIds.has(q.id))],
+      };
+    });
+  }, []);
+
   const exportData = useCallback(() => JSON.stringify(getState(), null, 2), []);
   const importData = useCallback((json: string) => {
     const parsed = JSON.parse(json) as Partial<AACState>;
@@ -420,6 +529,7 @@ export function useAAC() {
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
     }));
   }, []);
+
 
   return {
     state,
@@ -446,6 +556,15 @@ export function useAAC() {
     setSessionTimeout,
     clearAudit,
     toggleLock,
+    reorderCategories,
+    moveCategory,
+    addChild,
+    updateChild,
+    deleteChild,
+    setChildA11y,
+    setActiveChild,
+    setOnboarded,
+    applyTemplate,
     exportData,
     importData,
     audit,

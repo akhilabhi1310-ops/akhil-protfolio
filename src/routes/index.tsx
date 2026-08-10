@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Volume2,
   Delete,
@@ -10,11 +10,15 @@ import {
   Siren,
   Heart,
   Zap,
+  Eye,
+  ChevronDown,
 } from "lucide-react";
 import { useAAC, type Card, type Category } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
+import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
 import { speak, stopSpeaking } from "@/lib/tts";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -56,9 +60,20 @@ export function categoryStyle(cat: Pick<Category, "tone" | "color">): React.CSSP
 }
 
 function BoardPage() {
-  const { state, recordUsage, toggleFavorite } = useAAC();
+  const { state, recordUsage, toggleFavorite, setActiveChild, setOnboarded } = useAAC();
   const [view, setView] = useState<View>({ kind: "home" });
   const [sentence, setSentence] = useState<Card[]>([]);
+  const [childMenu, setChildMenu] = useState(false);
+
+  const child = state.children.find((c) => c.id === state.activeChildId) ?? state.children[0];
+  const a11y: A11ySettings = child?.a11y ?? defaultA11y;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (a11y.highContrast) document.documentElement.setAttribute("data-contrast", "high");
+    else document.documentElement.removeAttribute("data-contrast");
+    return () => document.documentElement.removeAttribute("data-contrast");
+  }, [a11y.highContrast]);
 
   const addToSentence = (card: Card) => {
     setSentence((s) => [...s, card]);
@@ -86,9 +101,19 @@ function BoardPage() {
   );
 
   const cols = gridColsFor(state.density);
+  const label = (text: string) => (a11y.simplifiedLabels ? simplifyLabel(text) : text);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background" style={backgroundStyle(state.background)}>
+    <div
+      className={cn(
+        "flex min-h-dvh flex-col bg-background",
+        a11y.bigText && "aac-bigtext",
+        a11y.reduceMotion && "aac-reduce-motion",
+      )}
+      style={a11y.highContrast ? undefined : backgroundStyle(state.background)}
+    >
+      {!state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
+
       {/* Sentence strip */}
       <div className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
@@ -163,30 +188,38 @@ function BoardPage() {
                 <button
                   key={cat.id}
                   onClick={() => setView({ kind: "category", id: cat.id })}
-                  style={categoryStyle(cat)}
-                  className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  style={a11y.highContrast ? undefined : categoryStyle(cat)}
+                  className="aac-tile flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
                 >
-                  <span className="text-5xl sm:text-6xl">{cat.emoji}</span>
+                  <span className="aac-tile-emoji text-5xl sm:text-6xl">{cat.emoji}</span>
                   {state.showLabels && (
-                    <span className="text-base font-semibold sm:text-lg">{cat.name}</span>
+                    <span className="aac-tile-label text-base font-semibold sm:text-lg">
+                      {label(cat.name)}
+                    </span>
                   )}
                 </button>
               ))}
               <button
                 onClick={() => setView({ kind: "favorites" })}
-                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl bg-card p-4 text-center shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                className="aac-tile flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl bg-card p-4 text-center shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.98]"
               >
                 <Heart className="h-12 w-12 text-primary sm:h-14 sm:w-14" fill="currentColor" />
-                {state.showLabels && <span className="text-base font-semibold">Favorites</span>}
+                {state.showLabels && (
+                  <span className="aac-tile-label text-base font-semibold">Favorites</span>
+                )}
               </button>
-              <button
-                onClick={() => setView({ kind: "emergency" })}
-                style={toneStyle("emergency")}
-                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Siren className="h-12 w-12 sm:h-14 sm:w-14" />
-                {state.showLabels && <span className="text-base font-semibold">Emergency</span>}
-              </button>
+              {!a11y.hideEmergency && (
+                <button
+                  onClick={() => setView({ kind: "emergency" })}
+                  style={toneStyle("emergency")}
+                  className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <Siren className="h-12 w-12 sm:h-14 sm:w-14" />
+                  {state.showLabels && (
+                    <span className="aac-tile-label text-base font-semibold">Emergency</span>
+                  )}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -195,13 +228,14 @@ function BoardPage() {
           <CategoryView
             categoryId={view.id}
             cards={cardsIn(view.id)}
-            categoryName={state.categories.find((c) => c.id === view.id)?.name ?? ""}
+            categoryName={label(state.categories.find((c) => c.id === view.id)?.name ?? "")}
             headStyle={categoryStyle(
               state.categories.find((c) => c.id === view.id) ?? { tone: "needs" },
             )}
             favorites={state.favorites}
             cols={cols}
             showLabels={state.showLabels}
+            simplify={a11y.simplifiedLabels}
             onBack={() => setView({ kind: "home" })}
             onPick={addToSentence}
             onFav={toggleFavorite}
@@ -218,12 +252,14 @@ function BoardPage() {
                 favorites={state.favorites}
                 cols={cols}
                 showLabels={state.showLabels}
+                simplify={a11y.simplifiedLabels}
                 onPick={addToSentence}
                 onFav={toggleFavorite}
               />
             )}
           </SubView>
         )}
+
 
         {view.kind === "emergency" && (
           <SubView title="Emergency" onBack={() => setView({ kind: "home" })}>
@@ -255,9 +291,55 @@ function BoardPage() {
           >
             <Home className="h-5 w-5" /> Home
           </button>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="relative">
+            <button
+              onClick={() => setChildMenu((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={childMenu}
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-accent"
+            >
+              <span className="text-lg">{child?.emoji ?? "🧒"}</span>
+              <span className="hidden sm:inline">{child?.name ?? "Child"}</span>
+              {(a11y.highContrast || a11y.bigText || a11y.simplifiedLabels) && (
+                <Eye className="h-4 w-4 text-primary" aria-label="Accessibility mode on" />
+              )}
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            {childMenu && (
+              <div
+                role="menu"
+                className="absolute bottom-full left-1/2 z-30 mb-2 w-56 -translate-x-1/2 rounded-2xl bg-card p-2 shadow-lg ring-1 ring-border"
+              >
+                {state.children.map((c) => (
+                  <button
+                    key={c.id}
+                    role="menuitem"
+                    onClick={() => {
+                      setActiveChild(c.id);
+                      setChildMenu(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-accent",
+                      c.id === state.activeChildId && "bg-accent font-semibold",
+                    )}
+                  >
+                    <span className="text-lg">{c.emoji}</span>
+                    {c.name}
+                  </button>
+                ))}
+                <Link
+                  to="/settings"
+                  className="mt-1 block rounded-xl px-3 py-2 text-xs text-muted-foreground hover:bg-accent"
+                >
+                  Manage children & accessibility →
+                </Link>
+              </div>
+            )}
+          </div>
+          <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
             <Zap className="h-3.5 w-3.5" /> TalkTiles
           </div>
+
           <Link
             to="/settings"
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent"
@@ -288,6 +370,7 @@ function CategoryView({
   favorites,
   cols,
   showLabels,
+  simplify,
   onBack,
   onPick,
   onFav,
@@ -299,6 +382,7 @@ function CategoryView({
   favorites: string[];
   cols: string;
   showLabels: boolean;
+  simplify: boolean;
   onBack: () => void;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
@@ -314,6 +398,7 @@ function CategoryView({
           favorites={favorites}
           cols={cols}
           showLabels={showLabels}
+          simplify={simplify}
           onPick={onPick}
           onFav={onFav}
         />
@@ -327,6 +412,7 @@ function CardGrid({
   favorites,
   cols,
   showLabels,
+  simplify,
   onPick,
   onFav,
 }: {
@@ -334,6 +420,7 @@ function CardGrid({
   favorites: string[];
   cols: string;
   showLabels: boolean;
+  simplify: boolean;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
 }) {
@@ -345,11 +432,13 @@ function CardGrid({
           <div key={card.id} className="relative">
             <button
               onClick={() => onPick(card)}
-              className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-3xl bg-card p-3 shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.97]"
+              className="aac-tile flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-3xl bg-card p-3 shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.97]"
             >
-              <span className="text-5xl sm:text-6xl">{card.emoji}</span>
+              <span className="aac-tile-emoji text-5xl sm:text-6xl">{card.emoji}</span>
               {showLabels && (
-                <span className="text-base font-semibold capitalize sm:text-lg">{card.label}</span>
+                <span className="aac-tile-label text-base font-semibold capitalize sm:text-lg">
+                  {simplify ? simplifyLabel(card.label) : card.label}
+                </span>
               )}
             </button>
             <button
@@ -371,6 +460,75 @@ function CardGrid({
     </div>
   );
 }
+
+const ONBOARDING_STEPS = [
+  {
+    emoji: "👋",
+    title: "Welcome to TalkTiles",
+    body: "This board speaks for a child who doesn't use words yet. Everything stays on this device.",
+  },
+  {
+    emoji: "👆",
+    title: "Tap a picture, hear a voice",
+    body: "Each tile speaks aloud. Tap several tiles to build a sentence in the strip at the top, then press the speaker.",
+  },
+  {
+    emoji: "🎨",
+    title: "Make it yours",
+    body: "In the parent area you can add topics and cards, pick a board template, change colours and backgrounds.",
+  },
+  {
+    emoji: "♿",
+    title: "Accessibility per child",
+    body: "Turn on high contrast, extra-large labels or simplified one-word labels for each child profile.",
+  },
+];
+
+function Onboarding({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const s = ONBOARDING_STEPS[step];
+  const last = step === ONBOARDING_STEPS.length - 1;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Welcome tour"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-card p-8 text-center shadow-2xl ring-1 ring-border">
+        <div className="text-6xl">{s.emoji}</div>
+        <h2 className="mt-4 text-xl font-bold">{s.title}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{s.body}</p>
+        <div className="mt-5 flex items-center justify-center gap-1.5">
+          {ONBOARDING_STEPS.map((_, i) => (
+            <span
+              key={i}
+              className={cn(
+                "h-2 rounded-full transition-all",
+                i === step ? "w-6 bg-primary" : "w-2 bg-border",
+              )}
+            />
+          ))}
+        </div>
+        <div className="mt-6 flex justify-center gap-2">
+          <button
+            onClick={onDone}
+            className="rounded-xl px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent"
+          >
+            Skip
+          </button>
+          <button
+            onClick={() => (last ? onDone() : setStep((n) => n + 1))}
+            className="rounded-xl bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+          >
+            {last ? "Start talking" : "Next"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 function SubView({
   title,

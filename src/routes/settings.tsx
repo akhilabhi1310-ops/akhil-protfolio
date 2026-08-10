@@ -1,8 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Accessibility,
   ArrowLeft,
   BarChart3,
+  GripVertical,
+  LayoutTemplate,
+  FileCode2,
+  ChevronUp,
+  ChevronDown,
   Check,
   Download,
   FileClock,
@@ -41,6 +47,9 @@ import {
   type PatternId,
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
+import { A11Y_LABELS } from "@/lib/a11y";
+import { BOARD_TEMPLATES } from "@/lib/templates";
+import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
 import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +152,9 @@ function SettingsPage() {
 
 type Tab =
   | "overview"
+  | "children"
   | "topics"
+  | "templates"
   | "cards"
   | "quick"
   | "voice"
@@ -158,7 +169,9 @@ type Tab =
 
 const NAV: { id: Tab; label: string; icon: React.ElementType; perm?: Permission }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "children", label: "Children & access needs", icon: Accessibility },
   { id: "topics", label: "Topics", icon: Grid3x3, perm: "topics.edit" },
+  { id: "templates", label: "Board templates", icon: LayoutTemplate, perm: "topics.edit" },
   { id: "cards", label: "Cards", icon: Plus, perm: "cards.edit" },
   { id: "quick", label: "Quick phrases", icon: MessageSquareQuote, perm: "quick.edit" },
   { id: "voice", label: "Voice", icon: Volume2, perm: "voice.edit" },
@@ -252,7 +265,9 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
           </nav>
 
           {tab === "overview" && <OverviewTab onGo={setTab} />}
+          {tab === "children" && <ChildrenTab />}
           {tab === "topics" && <TopicsTab />}
+          {tab === "templates" && <TemplatesTab />}
           {tab === "cards" && <CardsTab />}
           {tab === "quick" && <QuickTab />}
           {tab === "voice" && <VoiceTab />}
@@ -352,7 +367,204 @@ function Panel({ children, title }: { children: React.ReactNode; title?: string 
   );
 }
 
+/* ------------------------------------------- Children & accessibility modes */
+
+const CHILD_EMOJIS = ["🧒", "👦", "👧", "🧑", "👶", "🐣", "🦊", "🐼"];
+
+function ChildrenTab() {
+  const { state, addChild, updateChild, deleteChild, setChildA11y, setActiveChild } = useAAC();
+  const { role } = useAuth();
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState(CHILD_EMOJIS[0]);
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Add a child profile">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Each child keeps their own accessibility settings. The board shows the active child's
+          profile in the bottom bar.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={emoji}
+            onChange={(e) => setEmoji(e.target.value)}
+            className="rounded-xl border border-input bg-background px-3 py-2 text-xl"
+            aria-label="Profile picture"
+          >
+            {CHILD_EMOJIS.map((e) => (
+              <option key={e} value={e}>
+                {e}
+              </option>
+            ))}
+          </select>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Child's name"
+            className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+          />
+          <button
+            onClick={() => {
+              if (!name.trim()) return;
+              addChild(name.trim(), emoji);
+              writeAudit(role ?? "unknown", `Added child profile "${name.trim()}"`);
+              setName("");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          >
+            <Plus className="h-4 w-4" /> Add child
+          </button>
+        </div>
+      </Panel>
+
+      {state.children.map((child) => (
+        <Panel key={child.id}>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="text-3xl">{child.emoji}</span>
+            <input
+              value={child.name}
+              onChange={(e) => updateChild(child.id, { name: e.target.value })}
+              className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2 font-semibold"
+            />
+            {state.activeChildId === child.id ? (
+              <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary">
+                <Check className="h-3.5 w-3.5" /> Active on board
+              </span>
+            ) : (
+              <button
+                onClick={() => setActiveChild(child.id)}
+                className="rounded-xl bg-secondary px-3 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Make active
+              </button>
+            )}
+            {state.children.length > 1 && (
+              <button
+                onClick={() => {
+                  if (confirm(`Remove ${child.name}'s profile?`)) {
+                    deleteChild(child.id);
+                    writeAudit(role ?? "unknown", `Removed child profile "${child.name}"`);
+                  }
+                }}
+                aria-label={`Remove ${child.name}`}
+                className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {A11Y_LABELS.map((opt) => {
+              const on = child.a11y[opt.key];
+              return (
+                <button
+                  key={opt.key}
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => {
+                    setChildA11y(child.id, { [opt.key]: !on });
+                    writeAudit(
+                      role ?? "unknown",
+                      `${on ? "Disabled" : "Enabled"} ${opt.title} for ${child.name}`,
+                    );
+                  }}
+                  className={cn(
+                    "rounded-2xl p-4 text-left ring-1 transition",
+                    on ? "bg-primary/10 ring-primary" : "bg-muted/40 ring-border hover:bg-accent",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{opt.title}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-semibold",
+                        on ? "bg-primary text-primary-foreground" : "bg-secondary",
+                      )}
+                    >
+                      {on ? "On" : "Off"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{opt.blurb}</p>
+                </button>
+              );
+            })}
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------- Board templates */
+
+function TemplatesTab() {
+  const { state, applyTemplate } = useAAC();
+  const { role } = useAuth();
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Ready-made boards">
+        <p className="text-sm text-muted-foreground">
+          Templates are starting points built around a routine or setting. Merge keeps everything
+          you already have; replace swaps the whole board (your current board is currently{" "}
+          {state.categories.length} topics / {state.cards.length} cards).
+        </p>
+      </Panel>
+      <div className="grid gap-4 md:grid-cols-2">
+        {BOARD_TEMPLATES.map((tpl) => (
+          <div key={tpl.id} className="rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
+            <div className="flex items-start gap-3">
+              <span className="text-4xl">{tpl.emoji}</span>
+              <div className="min-w-0">
+                <h3 className="font-bold">{tpl.name}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{tpl.blurb}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {tpl.categories.map((c) => (
+                <span
+                  key={c.id}
+                  className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
+                  style={c.color ? { backgroundColor: c.color, color: "#26221c" } : undefined}
+                >
+                  {c.emoji} {c.name}
+                </span>
+              ))}
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-xs">
+                {tpl.cards.length} cards
+              </span>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => {
+                  applyTemplate(tpl, "merge");
+                  writeAudit(role ?? "unknown", `Merged template "${tpl.name}"`);
+                }}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                Add to board
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm(`Replace the whole board with "${tpl.name}"?`)) {
+                    applyTemplate(tpl, "replace");
+                    writeAudit(role ?? "unknown", `Replaced board with template "${tpl.name}"`);
+                  }
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Replace board
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ Topics */
+
 
 const TOPIC_COLORS = [
   "#cfe1f5",
@@ -366,11 +578,14 @@ const TOPIC_COLORS = [
 ];
 
 function TopicsTab() {
-  const { state, addCategory, updateCategory, deleteCategory } = useAAC();
+  const { state, addCategory, updateCategory, deleteCategory, reorderCategories, moveCategory } =
+    useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("");
   const [color, setColor] = useState(TOPIC_COLORS[0]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -435,9 +650,64 @@ function TopicsTab() {
       </Panel>
 
       <Panel title={`All topics (${state.categories.length})`}>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Drag a card by its handle to reorder how topics appear on the child's home screen, or use
+          the arrows.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {state.categories.map((cat) => (
-            <div key={cat.id} className="rounded-2xl p-3 ring-1 ring-border">
+          {state.categories.map((cat, index) => (
+            <div
+              key={cat.id}
+              draggable
+              onDragStart={(e) => {
+                setDragId(cat.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragId && dragId !== cat.id) setOverId(cat.id);
+              }}
+              onDragLeave={() => setOverId((v) => (v === cat.id ? null : v))}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragId && dragId !== cat.id) {
+                  reorderCategories(dragId, cat.id);
+                  writeAudit(role ?? "unknown", `Reordered topic "${cat.name}"`);
+                }
+                setDragId(null);
+                setOverId(null);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setOverId(null);
+              }}
+              className={cn(
+                "rounded-2xl p-3 ring-1 transition",
+                overId === cat.id ? "ring-2 ring-primary" : "ring-border",
+                dragId === cat.id && "opacity-50",
+              )}
+            >
+              <div className="mb-2 flex items-center gap-1 text-muted-foreground">
+                <GripVertical className="h-4 w-4 cursor-grab" aria-hidden />
+                <span className="text-xs">Position {index + 1}</span>
+                <button
+                  onClick={() => moveCategory(cat.id, -1)}
+                  aria-label={`Move ${cat.name} earlier`}
+                  disabled={index === 0}
+                  className="ml-auto rounded-lg p-1 hover:bg-accent disabled:opacity-30"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => moveCategory(cat.id, 1)}
+                  aria-label={`Move ${cat.name} later`}
+                  disabled={index === state.categories.length - 1}
+                  className="rounded-lg p-1 hover:bg-accent disabled:opacity-30"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              </div>
+
               <div
                 className="mb-3 flex items-center justify-center gap-2 rounded-xl py-4 text-3xl"
                 style={
@@ -1216,7 +1486,7 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { exportData, importData } = useAAC();
+  const { state, exportData, importData } = useAAC();
   const { role } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pass, setPass] = useState("");
@@ -1331,9 +1601,46 @@ function BackupTab() {
         {msg && <p className="mt-3 text-sm text-primary">{msg}</p>}
         {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
       </Panel>
+
+      <Panel title="Offline mode exports">
+        <p className="text-sm text-muted-foreground">
+          Save the current board as a single self-contained file. The offline board opens in any
+          browser with no internet and still speaks aloud using the device voice — useful for
+          hospital visits, buses and schools with no Wi-Fi.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={() => {
+              saveFile(
+                `talktiles-offline-${new Date().toISOString().slice(0, 10)}.html`,
+                offlineHtml(state),
+                "text/html",
+              );
+              writeAudit(role ?? "unknown", "Exported offline board (HTML)");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          >
+            <FileCode2 className="h-4 w-4" /> Download offline board
+          </button>
+          <button
+            onClick={() => {
+              saveFile(
+                `talktiles-vocabulary-${new Date().toISOString().slice(0, 10)}.json`,
+                JSON.stringify(vocabularyPack(state), null, 2),
+                "application/json",
+              );
+              writeAudit(role ?? "unknown", "Exported vocabulary pack");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+          >
+            <Download className="h-4 w-4" /> Vocabulary pack (JSON)
+          </button>
+        </div>
+      </Panel>
     </div>
   );
 }
+
 
 /* ------------------------------------------------------------------ Access */
 
