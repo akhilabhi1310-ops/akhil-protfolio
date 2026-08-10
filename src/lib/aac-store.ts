@@ -4,6 +4,9 @@ import { defaultTTS } from "./tts";
 import type { ThemeId } from "./themes";
 import type { BackgroundSettings } from "./backgrounds";
 import { defaultBackground } from "./backgrounds";
+import type { A11ySettings, ChildProfile } from "./a11y";
+import { defaultA11y, defaultChildren } from "./a11y";
+import type { BoardTemplate } from "./templates";
 
 export type Density = "cozy" | "regular" | "dense";
 export type UILang = "en" | "es" | "fr" | "de" | "hi";
@@ -51,6 +54,9 @@ export type AACState = {
   lockedCards: string[]; // card ids that cannot be deleted by child mistakes
   sessionTimeoutMin: number; // 0 = never
   audit: AuditEntry[];
+  children: ChildProfile[];
+  activeChildId: string;
+  onboarded: boolean;
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
