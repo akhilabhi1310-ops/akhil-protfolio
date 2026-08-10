@@ -255,9 +255,16 @@ function load(): AACState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return initialState;
     const parsed = JSON.parse(raw) as Partial<AACState>;
+    const children = (parsed.children ?? initialState.children).map((c) => ({
+      ...c,
+      a11y: { ...defaultA11y, ...(c.a11y ?? {}) },
+    }));
     return {
       ...initialState,
       ...parsed,
+      children,
+      activeChildId:
+        children.find((c) => c.id === parsed.activeChildId)?.id ?? children[0]?.id ?? "child-1",
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
       tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
     };
