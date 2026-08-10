@@ -1,8 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Accessibility,
   ArrowLeft,
   BarChart3,
+  GripVertical,
+  LayoutTemplate,
+  FileCode2,
+  ChevronUp,
+  ChevronDown,
   Check,
   Download,
   FileClock,
