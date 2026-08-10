@@ -367,7 +367,204 @@ function Panel({ children, title }: { children: React.ReactNode; title?: string 
   );
 }
 
+/* ------------------------------------------- Children & accessibility modes */
+
+const CHILD_EMOJIS = ["🧒", "👦", "👧", "🧑", "👶", "🐣", "🦊", "🐼"];
+
+function ChildrenTab() {
+  const { state, addChild, updateChild, deleteChild, setChildA11y, setActiveChild } = useAAC();
+  const { role } = useAuth();
+  const [name, setName] = useState("");
+  const [emoji, setEmoji] = useState(CHILD_EMOJIS[0]);
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Add a child profile">
+        <p className="mb-4 text-sm text-muted-foreground">
+          Each child keeps their own accessibility settings. The board shows the active child's
+          profile in the bottom bar.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={emoji}
+            onChange={(e) => setEmoji(e.target.value)}
+            className="rounded-xl border border-input bg-background px-3 py-2 text-xl"
+            aria-label="Profile picture"
+          >
+            {CHILD_EMOJIS.map((e) => (
+              <option key={e} value={e}>
+                {e}
+              </option>
+            ))}
+          </select>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Child's name"
+            className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+          />
+          <button
+            onClick={() => {
+              if (!name.trim()) return;
+              addChild(name.trim(), emoji);
+              writeAudit(role ?? "unknown", `Added child profile "${name.trim()}"`);
+              setName("");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          >
+            <Plus className="h-4 w-4" /> Add child
+          </button>
+        </div>
+      </Panel>
+
+      {state.children.map((child) => (
+        <Panel key={child.id}>
+          <div className="mb-4 flex flex-wrap items-center gap-3">
+            <span className="text-3xl">{child.emoji}</span>
+            <input
+              value={child.name}
+              onChange={(e) => updateChild(child.id, { name: e.target.value })}
+              className="min-w-40 flex-1 rounded-xl border border-input bg-background px-3 py-2 font-semibold"
+            />
+            {state.activeChildId === child.id ? (
+              <span className="flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary">
+                <Check className="h-3.5 w-3.5" /> Active on board
+              </span>
+            ) : (
+              <button
+                onClick={() => setActiveChild(child.id)}
+                className="rounded-xl bg-secondary px-3 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Make active
+              </button>
+            )}
+            {state.children.length > 1 && (
+              <button
+                onClick={() => {
+                  if (confirm(`Remove ${child.name}'s profile?`)) {
+                    deleteChild(child.id);
+                    writeAudit(role ?? "unknown", `Removed child profile "${child.name}"`);
+                  }
+                }}
+                aria-label={`Remove ${child.name}`}
+                className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {A11Y_LABELS.map((opt) => {
+              const on = child.a11y[opt.key];
+              return (
+                <button
+                  key={opt.key}
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => {
+                    setChildA11y(child.id, { [opt.key]: !on });
+                    writeAudit(
+                      role ?? "unknown",
+                      `${on ? "Disabled" : "Enabled"} ${opt.title} for ${child.name}`,
+                    );
+                  }}
+                  className={cn(
+                    "rounded-2xl p-4 text-left ring-1 transition",
+                    on ? "bg-primary/10 ring-primary" : "bg-muted/40 ring-border hover:bg-accent",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium">{opt.title}</span>
+                    <span
+                      className={cn(
+                        "rounded-full px-2 py-0.5 text-xs font-semibold",
+                        on ? "bg-primary text-primary-foreground" : "bg-secondary",
+                      )}
+                    >
+                      {on ? "On" : "Off"}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">{opt.blurb}</p>
+                </button>
+              );
+            })}
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------- Board templates */
+
+function TemplatesTab() {
+  const { state, applyTemplate } = useAAC();
+  const { role } = useAuth();
+
+  return (
+    <div className="space-y-6">
+      <Panel title="Ready-made boards">
+        <p className="text-sm text-muted-foreground">
+          Templates are starting points built around a routine or setting. Merge keeps everything
+          you already have; replace swaps the whole board (your current board is currently{" "}
+          {state.categories.length} topics / {state.cards.length} cards).
+        </p>
+      </Panel>
+      <div className="grid gap-4 md:grid-cols-2">
+        {BOARD_TEMPLATES.map((tpl) => (
+          <div key={tpl.id} className="rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
+            <div className="flex items-start gap-3">
+              <span className="text-4xl">{tpl.emoji}</span>
+              <div className="min-w-0">
+                <h3 className="font-bold">{tpl.name}</h3>
+                <p className="mt-1 text-sm text-muted-foreground">{tpl.blurb}</p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {tpl.categories.map((c) => (
+                <span
+                  key={c.id}
+                  className="rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
+                  style={c.color ? { backgroundColor: c.color, color: "#26221c" } : undefined}
+                >
+                  {c.emoji} {c.name}
+                </span>
+              ))}
+              <span className="rounded-full bg-secondary px-2.5 py-1 text-xs">
+                {tpl.cards.length} cards
+              </span>
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => {
+                  applyTemplate(tpl, "merge");
+                  writeAudit(role ?? "unknown", `Merged template "${tpl.name}"`);
+                }}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                Add to board
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm(`Replace the whole board with "${tpl.name}"?`)) {
+                    applyTemplate(tpl, "replace");
+                    writeAudit(role ?? "unknown", `Replaced board with template "${tpl.name}"`);
+                  }
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Replace board
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ------------------------------------------------------------------ Topics */
+
 
 const TOPIC_COLORS = [
   "#cfe1f5",
