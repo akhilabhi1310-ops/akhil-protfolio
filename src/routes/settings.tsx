@@ -49,7 +49,7 @@ import {
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
 import { A11Y_LABELS } from "@/lib/a11y";
 import { BOARD_TEMPLATES } from "@/lib/templates";
-import { download, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
+import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
 import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
@@ -1601,9 +1601,46 @@ function BackupTab() {
         {msg && <p className="mt-3 text-sm text-primary">{msg}</p>}
         {err && <p className="mt-3 text-sm text-destructive">{err}</p>}
       </Panel>
+
+      <Panel title="Offline mode exports">
+        <p className="text-sm text-muted-foreground">
+          Save the current board as a single self-contained file. The offline board opens in any
+          browser with no internet and still speaks aloud using the device voice — useful for
+          hospital visits, buses and schools with no Wi-Fi.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={() => {
+              saveFile(
+                `talktiles-offline-${new Date().toISOString().slice(0, 10)}.html`,
+                offlineHtml(state),
+                "text/html",
+              );
+              writeAudit(role ?? "unknown", "Exported offline board (HTML)");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          >
+            <FileCode2 className="h-4 w-4" /> Download offline board
+          </button>
+          <button
+            onClick={() => {
+              saveFile(
+                `talktiles-vocabulary-${new Date().toISOString().slice(0, 10)}.json`,
+                JSON.stringify(vocabularyPack(state), null, 2),
+                "application/json",
+              );
+              writeAudit(role ?? "unknown", "Exported vocabulary pack");
+            }}
+            className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+          >
+            <Download className="h-4 w-4" /> Vocabulary pack (JSON)
+          </button>
+        </div>
+      </Panel>
     </div>
   );
 }
+
 
 /* ------------------------------------------------------------------ Access */
 
