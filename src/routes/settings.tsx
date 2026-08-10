@@ -47,6 +47,9 @@ import {
   type PatternId,
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
+import { A11Y_LABELS } from "@/lib/a11y";
+import { BOARD_TEMPLATES } from "@/lib/templates";
+import { download, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
 import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
@@ -262,7 +265,9 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
           </nav>
 
           {tab === "overview" && <OverviewTab onGo={setTab} />}
+          {tab === "children" && <ChildrenTab />}
           {tab === "topics" && <TopicsTab />}
+          {tab === "templates" && <TemplatesTab />}
           {tab === "cards" && <CardsTab />}
           {tab === "quick" && <QuickTab />}
           {tab === "voice" && <VoiceTab />}
