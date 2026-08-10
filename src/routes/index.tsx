@@ -370,6 +370,7 @@ function CategoryView({
   favorites,
   cols,
   showLabels,
+  simplify,
   onBack,
   onPick,
   onFav,
@@ -381,6 +382,7 @@ function CategoryView({
   favorites: string[];
   cols: string;
   showLabels: boolean;
+  simplify: boolean;
   onBack: () => void;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
@@ -396,6 +398,7 @@ function CategoryView({
           favorites={favorites}
           cols={cols}
           showLabels={showLabels}
+          simplify={simplify}
           onPick={onPick}
           onFav={onFav}
         />
@@ -409,6 +412,7 @@ function CardGrid({
   favorites,
   cols,
   showLabels,
+  simplify,
   onPick,
   onFav,
 }: {
@@ -416,6 +420,7 @@ function CardGrid({
   favorites: string[];
   cols: string;
   showLabels: boolean;
+  simplify: boolean;
   onPick: (c: Card) => void;
   onFav: (id: string) => void;
 }) {
@@ -427,11 +432,13 @@ function CardGrid({
           <div key={card.id} className="relative">
             <button
               onClick={() => onPick(card)}
-              className="flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-3xl bg-card p-3 shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.97]"
+              className="aac-tile flex aspect-square w-full flex-col items-center justify-center gap-2 rounded-3xl bg-card p-3 shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.97]"
             >
-              <span className="text-5xl sm:text-6xl">{card.emoji}</span>
+              <span className="aac-tile-emoji text-5xl sm:text-6xl">{card.emoji}</span>
               {showLabels && (
-                <span className="text-base font-semibold capitalize sm:text-lg">{card.label}</span>
+                <span className="aac-tile-label text-base font-semibold capitalize sm:text-lg">
+                  {simplify ? simplifyLabel(card.label) : card.label}
+                </span>
               )}
             </button>
             <button
@@ -453,6 +460,75 @@ function CardGrid({
     </div>
   );
 }
+
+const ONBOARDING_STEPS = [
+  {
+    emoji: "👋",
+    title: "Welcome to TalkTiles",
+    body: "This board speaks for a child who doesn't use words yet. Everything stays on this device.",
+  },
+  {
+    emoji: "👆",
+    title: "Tap a picture, hear a voice",
+    body: "Each tile speaks aloud. Tap several tiles to build a sentence in the strip at the top, then press the speaker.",
+  },
+  {
+    emoji: "🎨",
+    title: "Make it yours",
+    body: "In the parent area you can add topics and cards, pick a board template, change colours and backgrounds.",
+  },
+  {
+    emoji: "♿",
+    title: "Accessibility per child",
+    body: "Turn on high contrast, extra-large labels or simplified one-word labels for each child profile.",
+  },
+];
+
+function Onboarding({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const s = ONBOARDING_STEPS[step];
+  const last = step === ONBOARDING_STEPS.length - 1;
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Welcome tour"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/50 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-card p-8 text-center shadow-2xl ring-1 ring-border">
+        <div className="text-6xl">{s.emoji}</div>
+        <h2 className="mt-4 text-xl font-bold">{s.title}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{s.body}</p>
+        <div className="mt-5 flex items-center justify-center gap-1.5">
+          {ONBOARDING_STEPS.map((_, i) => (
+            <span
+              key={i}
+              className={cn(
+                "h-2 rounded-full transition-all",
+                i === step ? "w-6 bg-primary" : "w-2 bg-border",
+              )}
+            />
+          ))}
+        </div>
+        <div className="mt-6 flex justify-center gap-2">
+          <button
+            onClick={onDone}
+            className="rounded-xl px-4 py-2 text-sm font-medium text-muted-foreground hover:bg-accent"
+          >
+            Skip
+          </button>
+          <button
+            onClick={() => (last ? onDone() : setStep((n) => n + 1))}
+            className="rounded-xl bg-primary px-5 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+          >
+            {last ? "Start talking" : "Next"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 function SubView({
   title,
