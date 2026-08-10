@@ -60,9 +60,20 @@ export function categoryStyle(cat: Pick<Category, "tone" | "color">): React.CSSP
 }
 
 function BoardPage() {
-  const { state, recordUsage, toggleFavorite } = useAAC();
+  const { state, recordUsage, toggleFavorite, setActiveChild, setOnboarded } = useAAC();
   const [view, setView] = useState<View>({ kind: "home" });
   const [sentence, setSentence] = useState<Card[]>([]);
+  const [childMenu, setChildMenu] = useState(false);
+
+  const child = state.children.find((c) => c.id === state.activeChildId) ?? state.children[0];
+  const a11y: A11ySettings = child?.a11y ?? defaultA11y;
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    if (a11y.highContrast) document.documentElement.setAttribute("data-contrast", "high");
+    else document.documentElement.removeAttribute("data-contrast");
+    return () => document.documentElement.removeAttribute("data-contrast");
+  }, [a11y.highContrast]);
 
   const addToSentence = (card: Card) => {
     setSentence((s) => [...s, card]);
@@ -90,9 +101,19 @@ function BoardPage() {
   );
 
   const cols = gridColsFor(state.density);
+  const label = (text: string) => (a11y.simplifiedLabels ? simplifyLabel(text) : text);
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background" style={backgroundStyle(state.background)}>
+    <div
+      className={cn(
+        "flex min-h-dvh flex-col bg-background",
+        a11y.bigText && "aac-bigtext",
+        a11y.reduceMotion && "aac-reduce-motion",
+      )}
+      style={a11y.highContrast ? undefined : backgroundStyle(state.background)}
+    >
+      {!state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
+
       {/* Sentence strip */}
       <div className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4">
