@@ -143,7 +143,9 @@ function SettingsPage() {
 
 type Tab =
   | "overview"
+  | "children"
   | "topics"
+  | "templates"
   | "cards"
   | "quick"
   | "voice"
@@ -158,7 +160,9 @@ type Tab =
 
 const NAV: { id: Tab; label: string; icon: React.ElementType; perm?: Permission }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "children", label: "Children & access needs", icon: Accessibility },
   { id: "topics", label: "Topics", icon: Grid3x3, perm: "topics.edit" },
+  { id: "templates", label: "Board templates", icon: LayoutTemplate, perm: "topics.edit" },
   { id: "cards", label: "Cards", icon: Plus, perm: "cards.edit" },
   { id: "quick", label: "Quick phrases", icon: MessageSquareQuote, perm: "quick.edit" },
   { id: "voice", label: "Voice", icon: Volume2, perm: "voice.edit" },
