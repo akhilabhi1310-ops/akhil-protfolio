@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Volume2,
   Delete,
@@ -10,11 +10,15 @@ import {
   Siren,
   Heart,
   Zap,
+  Eye,
+  ChevronDown,
 } from "lucide-react";
 import { useAAC, type Card, type Category } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
+import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
 import { speak, stopSpeaking } from "@/lib/tts";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/")({
   head: () => ({
