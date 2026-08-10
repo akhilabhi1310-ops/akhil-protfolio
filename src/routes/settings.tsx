@@ -1486,7 +1486,7 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { exportData, importData } = useAAC();
+  const { state, exportData, importData } = useAAC();
   const { role } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pass, setPass] = useState("");
