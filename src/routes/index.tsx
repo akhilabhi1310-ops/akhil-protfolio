@@ -188,30 +188,38 @@ function BoardPage() {
                 <button
                   key={cat.id}
                   onClick={() => setView({ kind: "category", id: cat.id })}
-                  style={categoryStyle(cat)}
-                  className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  style={a11y.highContrast ? undefined : categoryStyle(cat)}
+                  className="aac-tile flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-sm transition-transform hover:scale-[1.02] active:scale-[0.98]"
                 >
-                  <span className="text-5xl sm:text-6xl">{cat.emoji}</span>
+                  <span className="aac-tile-emoji text-5xl sm:text-6xl">{cat.emoji}</span>
                   {state.showLabels && (
-                    <span className="text-base font-semibold sm:text-lg">{cat.name}</span>
+                    <span className="aac-tile-label text-base font-semibold sm:text-lg">
+                      {label(cat.name)}
+                    </span>
                   )}
                 </button>
               ))}
               <button
                 onClick={() => setView({ kind: "favorites" })}
-                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl bg-card p-4 text-center shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                className="aac-tile flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl bg-card p-4 text-center shadow-sm ring-1 ring-border transition-transform hover:scale-[1.02] active:scale-[0.98]"
               >
                 <Heart className="h-12 w-12 text-primary sm:h-14 sm:w-14" fill="currentColor" />
-                {state.showLabels && <span className="text-base font-semibold">Favorites</span>}
+                {state.showLabels && (
+                  <span className="aac-tile-label text-base font-semibold">Favorites</span>
+                )}
               </button>
-              <button
-                onClick={() => setView({ kind: "emergency" })}
-                style={toneStyle("emergency")}
-                className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <Siren className="h-12 w-12 sm:h-14 sm:w-14" />
-                {state.showLabels && <span className="text-base font-semibold">Emergency</span>}
-              </button>
+              {!a11y.hideEmergency && (
+                <button
+                  onClick={() => setView({ kind: "emergency" })}
+                  style={toneStyle("emergency")}
+                  className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <Siren className="h-12 w-12 sm:h-14 sm:w-14" />
+                  {state.showLabels && (
+                    <span className="aac-tile-label text-base font-semibold">Emergency</span>
+                  )}
+                </button>
+              )}
             </div>
           </>
         )}
@@ -220,13 +228,14 @@ function BoardPage() {
           <CategoryView
             categoryId={view.id}
             cards={cardsIn(view.id)}
-            categoryName={state.categories.find((c) => c.id === view.id)?.name ?? ""}
+            categoryName={label(state.categories.find((c) => c.id === view.id)?.name ?? "")}
             headStyle={categoryStyle(
               state.categories.find((c) => c.id === view.id) ?? { tone: "needs" },
             )}
             favorites={state.favorites}
             cols={cols}
             showLabels={state.showLabels}
+            simplify={a11y.simplifiedLabels}
             onBack={() => setView({ kind: "home" })}
             onPick={addToSentence}
             onFav={toggleFavorite}
@@ -243,12 +252,14 @@ function BoardPage() {
                 favorites={state.favorites}
                 cols={cols}
                 showLabels={state.showLabels}
+                simplify={a11y.simplifiedLabels}
                 onPick={addToSentence}
                 onFav={toggleFavorite}
               />
             )}
           </SubView>
         )}
+
 
         {view.kind === "emergency" && (
           <SubView title="Emergency" onBack={() => setView({ kind: "home" })}>
