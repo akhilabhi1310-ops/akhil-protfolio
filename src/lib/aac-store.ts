@@ -244,6 +244,9 @@ const initialState: AACState = {
   lockedCards: [],
   sessionTimeoutMin: 10,
   audit: [],
+  children: defaultChildren,
+  activeChildId: defaultChildren[0].id,
+  onboarded: false,
 };
 
 function load(): AACState {
