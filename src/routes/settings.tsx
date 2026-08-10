@@ -381,11 +381,14 @@ const TOPIC_COLORS = [
 ];
 
 function TopicsTab() {
-  const { state, addCategory, updateCategory, deleteCategory } = useAAC();
+  const { state, addCategory, updateCategory, deleteCategory, reorderCategories, moveCategory } =
+    useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState("");
   const [color, setColor] = useState(TOPIC_COLORS[0]);
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overId, setOverId] = useState<string | null>(null);
 
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
@@ -450,9 +453,64 @@ function TopicsTab() {
       </Panel>
 
       <Panel title={`All topics (${state.categories.length})`}>
+        <p className="mb-3 text-sm text-muted-foreground">
+          Drag a card by its handle to reorder how topics appear on the child's home screen, or use
+          the arrows.
+        </p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {state.categories.map((cat) => (
-            <div key={cat.id} className="rounded-2xl p-3 ring-1 ring-border">
+          {state.categories.map((cat, index) => (
+            <div
+              key={cat.id}
+              draggable
+              onDragStart={(e) => {
+                setDragId(cat.id);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragId && dragId !== cat.id) setOverId(cat.id);
+              }}
+              onDragLeave={() => setOverId((v) => (v === cat.id ? null : v))}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragId && dragId !== cat.id) {
+                  reorderCategories(dragId, cat.id);
+                  writeAudit(role ?? "unknown", `Reordered topic "${cat.name}"`);
+                }
+                setDragId(null);
+                setOverId(null);
+              }}
+              onDragEnd={() => {
+                setDragId(null);
+                setOverId(null);
+              }}
+              className={cn(
+                "rounded-2xl p-3 ring-1 transition",
+                overId === cat.id ? "ring-2 ring-primary" : "ring-border",
+                dragId === cat.id && "opacity-50",
+              )}
+            >
+              <div className="mb-2 flex items-center gap-1 text-muted-foreground">
+                <GripVertical className="h-4 w-4 cursor-grab" aria-hidden />
+                <span className="text-xs">Position {index + 1}</span>
+                <button
+                  onClick={() => moveCategory(cat.id, -1)}
+                  aria-label={`Move ${cat.name} earlier`}
+                  disabled={index === 0}
+                  className="ml-auto rounded-lg p-1 hover:bg-accent disabled:opacity-30"
+                >
+                  <ChevronUp className="h-4 w-4" />
+                </button>
+                <button
+                  onClick={() => moveCategory(cat.id, 1)}
+                  aria-label={`Move ${cat.name} later`}
+                  disabled={index === state.categories.length - 1}
+                  className="rounded-lg p-1 hover:bg-accent disabled:opacity-30"
+                >
+                  <ChevronDown className="h-4 w-4" />
+                </button>
+              </div>
+
               <div
                 className="mb-3 flex items-center justify-center gap-2 rounded-xl py-4 text-3xl"
                 style={
