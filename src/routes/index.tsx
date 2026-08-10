@@ -291,9 +291,55 @@ function BoardPage() {
           >
             <Home className="h-5 w-5" /> Home
           </button>
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <div className="relative">
+            <button
+              onClick={() => setChildMenu((v) => !v)}
+              aria-haspopup="menu"
+              aria-expanded={childMenu}
+              className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium hover:bg-accent"
+            >
+              <span className="text-lg">{child?.emoji ?? "🧒"}</span>
+              <span className="hidden sm:inline">{child?.name ?? "Child"}</span>
+              {(a11y.highContrast || a11y.bigText || a11y.simplifiedLabels) && (
+                <Eye className="h-4 w-4 text-primary" aria-label="Accessibility mode on" />
+              )}
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            {childMenu && (
+              <div
+                role="menu"
+                className="absolute bottom-full left-1/2 z-30 mb-2 w-56 -translate-x-1/2 rounded-2xl bg-card p-2 shadow-lg ring-1 ring-border"
+              >
+                {state.children.map((c) => (
+                  <button
+                    key={c.id}
+                    role="menuitem"
+                    onClick={() => {
+                      setActiveChild(c.id);
+                      setChildMenu(false);
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-accent",
+                      c.id === state.activeChildId && "bg-accent font-semibold",
+                    )}
+                  >
+                    <span className="text-lg">{c.emoji}</span>
+                    {c.name}
+                  </button>
+                ))}
+                <Link
+                  to="/settings"
+                  className="mt-1 block rounded-xl px-3 py-2 text-xs text-muted-foreground hover:bg-accent"
+                >
+                  Manage children & accessibility →
+                </Link>
+              </div>
+            )}
+          </div>
+          <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
             <Zap className="h-3.5 w-3.5" /> TalkTiles
           </div>
+
           <Link
             to="/settings"
             className="flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-muted-foreground hover:bg-accent"
