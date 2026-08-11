@@ -1656,7 +1656,28 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { state, exportData, importData } = useAAC();
+  const { state, exportData, importData, importVocabularyPack } = useAAC();
+  const packRef = useRef<HTMLInputElement>(null);
+  const [packMsg, setPackMsg] = useState<string | null>(null);
+  const [packErr, setPackErr] = useState<string | null>(null);
+
+  const importPack = async (file: File, mode: "merge" | "replace") => {
+    setPackMsg(null);
+    setPackErr(null);
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
+        throw new Error("That file is not a TalkTiles offline vocabulary pack.");
+      }
+      importVocabularyPack(parsed, mode);
+      writeAudit(role ?? "unknown", `Imported offline pack (${mode}) — ${parsed.cards.length} cards`);
+      setPackMsg(
+        `Imported ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).`,
+      );
+    } catch (e) {
+      setPackErr((e as Error).message);
+    }
+  };
   const { role } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pass, setPass] = useState("");
@@ -1805,6 +1826,50 @@ function BackupTab() {
           >
             <Download className="h-4 w-4" /> Vocabulary pack (JSON)
           </button>
+        </div>
+
+        <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+          <h4 className="font-medium">Import an offline pack</h4>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Load a vocabulary pack exported from another device — from a school tablet or a
+            therapist's board. Add keeps your current board; replace swaps it entirely.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                packRef.current?.setAttribute("data-mode", "merge");
+                packRef.current?.click();
+              }}
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+            >
+              <Upload className="h-4 w-4" /> Add pack to board
+            </button>
+            <button
+              onClick={() => {
+                packRef.current?.setAttribute("data-mode", "replace");
+                packRef.current?.click();
+              }}
+              className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+            >
+              <Upload className="h-4 w-4" /> Replace board with pack
+            </button>
+            <input
+              ref={packRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                const mode = (e.currentTarget.getAttribute("data-mode") as "merge" | "replace") ?? "merge";
+                e.currentTarget.value = "";
+                if (!f) return;
+                if (mode === "replace" && !confirm("Replace the whole board with this pack?")) return;
+                void importPack(f, mode);
+              }}
+            />
+          </div>
+          {packMsg && <p className="mt-3 text-sm text-primary">{packMsg}</p>}
+          {packErr && <p className="mt-3 text-sm text-destructive">{packErr}</p>}
         </div>
       </Panel>
     </div>
