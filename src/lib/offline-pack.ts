@@ -18,19 +18,15 @@ export function download(filename: string, contents: string, type: string) {
 
 /** A JSON pack with only the board vocabulary (no accounts, no usage logs). */
 export function vocabularyPack(state: AACState) {
-  return JSON.stringify(
-    {
+  return {
       kind: "talktiles-offline-pack",
       version: 1,
       exportedAt: new Date().toISOString(),
       categories: state.categories,
       cards: state.cards,
       quickPhrases: state.quickPhrases,
-      favorites: state.favorites,
-    },
-    null,
-    2,
-  );
+    favorites: state.favorites,
+  };
 }
 
 /**
