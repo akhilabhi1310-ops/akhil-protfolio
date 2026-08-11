@@ -50,7 +50,7 @@ import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
 import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
 import { BOARD_TEMPLATES } from "@/lib/templates";
 import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
-import { Search, Siren } from "lucide-react";
+import { Search } from "lucide-react";
 import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
