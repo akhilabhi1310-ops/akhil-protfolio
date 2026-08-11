@@ -299,7 +299,7 @@ function BoardPage() {
             speak("I need help now. Please come to me.", voice);
           }}
           aria-label="Emergency SOS — call for help out loud"
-          className="fixed bottom-24 right-4 z-30 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-[hsl(var(--tone-emergency,0_72%_58%))] text-white shadow-xl ring-4 ring-white/70 transition-transform hover:scale-105 active:scale-95 sm:h-20 sm:w-20"
+          className="fixed bottom-24 right-4 z-30 flex h-16 w-16 flex-col items-center justify-center rounded-full shadow-xl ring-4 ring-card transition-transform hover:scale-105 active:scale-95 sm:h-20 sm:w-20"
           style={toneStyle("emergency")}
         >
           <Siren className="h-6 w-6 sm:h-7 sm:w-7" />
