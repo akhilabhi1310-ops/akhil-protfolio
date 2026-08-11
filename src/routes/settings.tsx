@@ -1892,22 +1892,107 @@ function AccessTab() {
 
 function AuditTab() {
   const { state, clearAudit } = useAAC();
+  const [q, setQ] = useState("");
+  const [actor, setActor] = useState("all");
+
+  const actors = useMemo(
+    () => Array.from(new Set(state.audit.map((a) => a.actor))).sort(),
+    [state.audit],
+  );
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return state.audit.filter(
+      (a) =>
+        (actor === "all" || a.actor === actor) &&
+        (!needle ||
+          a.action.toLowerCase().includes(needle) ||
+          a.actor.toLowerCase().includes(needle) ||
+          new Date(a.at).toLocaleString().toLowerCase().includes(needle)),
+    );
+  }, [state.audit, q, actor]);
+
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  const exportCsv = () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [
+      "timestamp,actor,action",
+      ...rows.map((a) => [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(",")),
+    ].join("\n");
+    saveFile(`talktiles-audit-${stamp}.csv`, csv, "text/csv");
+  };
+
+  const exportJson = () =>
+    saveFile(
+      `talktiles-audit-${stamp}.json`,
+      JSON.stringify({ kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows }, null, 2),
+      "application/json",
+    );
+
   return (
     <Panel>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Audit log ({state.audit.length})</h2>
-        <button
-          onClick={clearAudit}
-          className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
-        >
-          Clear
-        </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          Audit log ({rows.length}
+          {rows.length !== state.audit.length ? ` of ${state.audit.length}` : ""})
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={exportCsv}
+            disabled={rows.length === 0}
+            className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:brightness-110 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" /> CSV
+          </button>
+          <button
+            onClick={exportJson}
+            disabled={rows.length === 0}
+            className="flex items-center gap-1.5 rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" /> JSON
+          </button>
+          <button
+            onClick={clearAudit}
+            className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
+          >
+            Clear
+          </button>
+        </div>
       </div>
-      {state.audit.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No changes recorded yet.</p>
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        <div className="relative min-w-52 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search actions, people or dates…"
+            className="w-full rounded-xl border border-input bg-background py-2 pl-9 pr-3"
+          />
+        </div>
+        <select
+          value={actor}
+          onChange={(e) => setActor(e.target.value)}
+          className="rounded-xl border border-input bg-background px-3 py-2"
+          aria-label="Filter by person"
+        >
+          <option value="all">Everyone</option>
+          {actors.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {state.audit.length === 0 ? "No changes recorded yet." : "No entries match that search."}
+        </p>
       ) : (
         <ul className="divide-y divide-border text-sm">
-          {state.audit.map((a) => (
+          {rows.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-3 py-2">
               <span>{a.action}</span>
               <span className="shrink-0 text-xs text-muted-foreground">
