@@ -16,7 +16,8 @@ import {
 import { useAAC, type Card, type Category } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
-import { speak, stopSpeaking } from "@/lib/tts";
+import { speak, stopSpeaking, type TTSSettings } from "@/lib/tts";
+import { BOARD_TEMPLATES } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 
 
@@ -67,6 +68,16 @@ function BoardPage() {
 
   const child = state.children.find((c) => c.id === state.activeChildId) ?? state.children[0];
   const a11y: A11ySettings = child?.a11y ?? defaultA11y;
+  const voice: TTSSettings = child?.voice ?? state.tts;
+  const [sos, setSos] = useState(false);
+
+  // A child can have a board template assigned to them; otherwise the shared board.
+  const assigned = child?.templateId
+    ? BOARD_TEMPLATES.find((t) => t.id === child.templateId)
+    : undefined;
+  const categories = assigned ? assigned.categories : state.categories;
+  const allCards = assigned ? assigned.cards : state.cards;
+  const quickPhrases = assigned ? assigned.quickPhrases : state.quickPhrases;
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -78,12 +89,12 @@ function BoardPage() {
   const addToSentence = (card: Card) => {
     setSentence((s) => [...s, card]);
     recordUsage(card.id);
-    if (state.autoSpeak) speak(card.label, state.tts);
+    if (state.autoSpeak) speak(card.label, voice);
   };
 
   const speakSentence = () => {
     if (sentence.length === 0) return;
-    speak(sentence.map((c) => c.label).join(" "), state.tts);
+    speak(sentence.map((c) => c.label).join(" "), voice);
   };
 
   const clearSentence = () => {
@@ -93,11 +104,11 @@ function BoardPage() {
 
   const backspace = () => setSentence((s) => s.slice(0, -1));
 
-  const cardsIn = (categoryId: string) => state.cards.filter((c) => c.categoryId === categoryId);
+  const cardsIn = (categoryId: string) => allCards.filter((c) => c.categoryId === categoryId);
 
   const favoriteCards = useMemo(
-    () => state.cards.filter((c) => state.favorites.includes(c.id)),
-    [state.cards, state.favorites],
+    () => allCards.filter((c) => state.favorites.includes(c.id)),
+    [allCards, state.favorites],
   );
 
   const cols = gridColsFor(state.density);
@@ -126,7 +137,7 @@ function BoardPage() {
               sentence.map((c, i) => (
                 <button
                   key={`${c.id}-${i}`}
-                  onClick={() => speak(c.label, state.tts)}
+                  onClick={() => speak(c.label, voice)}
                   className="flex shrink-0 items-center gap-1.5 rounded-xl bg-card px-3 py-2 text-base font-medium shadow-sm ring-1 ring-border hover:bg-accent"
                 >
                   <span className="text-xl">{c.emoji}</span>
@@ -162,12 +173,12 @@ function BoardPage() {
 
         {/* Quick phrases row */}
         <div className="mx-auto flex max-w-6xl gap-2 overflow-x-auto px-3 pb-3 sm:px-4">
-          {state.quickPhrases.map((q) => (
+          {quickPhrases.map((q) => (
             <button
               key={q.id}
               onClick={() => {
                 recordUsage(q.id);
-                speak(q.label, state.tts);
+                speak(q.label, voice);
               }}
               className="flex shrink-0 items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm ring-1 ring-border hover:brightness-105 sm:text-base"
             >
@@ -184,7 +195,7 @@ function BoardPage() {
           <>
             <SectionHeading title="Choose a topic" icon={<Home className="h-5 w-5" />} />
             <div className={cn("grid gap-3 sm:gap-4", cols)}>
-              {state.categories.map((cat) => (
+              {categories.map((cat) => (
                 <button
                   key={cat.id}
                   onClick={() => setView({ kind: "category", id: cat.id })}
@@ -228,10 +239,8 @@ function BoardPage() {
           <CategoryView
             categoryId={view.id}
             cards={cardsIn(view.id)}
-            categoryName={label(state.categories.find((c) => c.id === view.id)?.name ?? "")}
-            headStyle={categoryStyle(
-              state.categories.find((c) => c.id === view.id) ?? { tone: "needs" },
-            )}
+            categoryName={label(categories.find((c) => c.id === view.id)?.name ?? "")}
+            headStyle={categoryStyle(categories.find((c) => c.id === view.id) ?? { tone: "needs" })}
             favorites={state.favorites}
             cols={cols}
             showLabels={state.showLabels}
@@ -268,7 +277,7 @@ function BoardPage() {
                 <button
                   key={e.label}
                   onClick={() => {
-                    speak(e.label, state.tts);
+                    speak(e.label, voice);
                   }}
                   style={toneStyle("emergency")}
                   className="flex aspect-square flex-col items-center justify-center gap-2 rounded-3xl p-4 text-center shadow-md hover:brightness-110 active:scale-95"
@@ -281,6 +290,73 @@ function BoardPage() {
           </SubView>
         )}
       </main>
+
+      {/* Emergency SOS */}
+      {!a11y.hideEmergency && (
+        <button
+          onClick={() => {
+            setSos(true);
+            speak("I need help now. Please come to me.", voice);
+          }}
+          aria-label="Emergency SOS — call for help out loud"
+          className="fixed bottom-24 right-4 z-30 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-[hsl(var(--tone-emergency,0_72%_58%))] text-white shadow-xl ring-4 ring-white/70 transition-transform hover:scale-105 active:scale-95 sm:h-20 sm:w-20"
+          style={toneStyle("emergency")}
+        >
+          <Siren className="h-6 w-6 sm:h-7 sm:w-7" />
+          <span className="text-xs font-bold">SOS</span>
+        </button>
+      )}
+
+      {sos && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Emergency"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-foreground/60 p-4 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-lg rounded-3xl bg-card p-6 shadow-2xl ring-1 ring-border">
+            <div className="mb-4 flex items-center gap-3">
+              <span style={toneStyle("emergency")} className="rounded-2xl p-3">
+                <Siren className="h-6 w-6" />
+              </span>
+              <div>
+                <h2 className="text-lg font-bold">Emergency</h2>
+                <p className="text-sm text-muted-foreground">Tap a card to say it out loud.</p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              {EMERGENCY_ITEMS.map((e) => (
+                <button
+                  key={e.label}
+                  onClick={() => speak(e.label, voice)}
+                  style={toneStyle("emergency")}
+                  className="flex flex-col items-center justify-center gap-1.5 rounded-2xl p-4 text-center shadow hover:brightness-110 active:scale-95"
+                >
+                  <span className="text-4xl">{e.emoji}</span>
+                  <span className="text-sm font-semibold">{e.label}</span>
+                </button>
+              ))}
+            </div>
+            <div className="mt-4 flex gap-2">
+              <button
+                onClick={() => speak("I need help now. Please come to me.", voice)}
+                className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground hover:brightness-110"
+              >
+                Repeat call for help
+              </button>
+              <button
+                onClick={() => {
+                  stopSpeaking();
+                  setSos(false);
+                }}
+                className="rounded-2xl bg-secondary px-5 py-3 font-medium hover:bg-accent"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Footer bar */}
       <footer className="border-t border-border bg-card/80">
