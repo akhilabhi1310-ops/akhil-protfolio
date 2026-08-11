@@ -35,7 +35,7 @@ import {
   type Density,
   type UILang,
 } from "@/lib/aac-store";
-import { getVoices, speak } from "@/lib/tts";
+import { getVoices, speak, defaultTTS, SPEECH_LANGS, VOICE_TONES, type TTSSettings } from "@/lib/tts";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useAuth, validatePassword } from "@/lib/auth-store";
 import {
@@ -47,9 +47,10 @@ import {
   type PatternId,
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
-import { A11Y_LABELS } from "@/lib/a11y";
+import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
 import { BOARD_TEMPLATES } from "@/lib/templates";
 import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
+import { Search, Siren } from "lucide-react";
 import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
@@ -372,7 +373,16 @@ function Panel({ children, title }: { children: React.ReactNode; title?: string 
 const CHILD_EMOJIS = ["🧒", "👦", "👧", "🧑", "👶", "🐣", "🦊", "🐼"];
 
 function ChildrenTab() {
-  const { state, addChild, updateChild, deleteChild, setChildA11y, setActiveChild } = useAAC();
+  const {
+    state,
+    addChild,
+    updateChild,
+    deleteChild,
+    setChildA11y,
+    setChildVoice,
+    setChildTemplate,
+    setActiveChild,
+  } = useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(CHILD_EMOJIS[0]);
@@ -489,8 +499,168 @@ function ChildrenTab() {
               );
             })}
           </div>
+
+          <ChildVoicePanel
+            child={child}
+            onChange={(v) => {
+              setChildVoice(child.id, v);
+              writeAudit(role ?? "unknown", `Updated voice preset for ${child.name}`);
+            }}
+          />
+
+          <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+            <h4 className="font-medium">Board for this child</h4>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Assign a ready-made template so this child sees their own board when they are active.
+            </p>
+            <select
+              value={child.templateId ?? ""}
+              onChange={(e) => {
+                const id = e.target.value || null;
+                setChildTemplate(child.id, id);
+                writeAudit(
+                  role ?? "unknown",
+                  id
+                    ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
+                    : `Reset ${child.name} to the shared board`,
+                );
+              }}
+              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 sm:max-w-md"
+            >
+              <option value="">Shared board (everything in Topics)</option>
+              {BOARD_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.emoji} {t.name} — {t.cards.length} cards
+                </option>
+              ))}
+            </select>
+          </div>
         </Panel>
       ))}
+    </div>
+  );
+}
+
+function ChildVoicePanel({
+  child,
+  onChange,
+}: {
+  child: ChildProfile;
+  onChange: (v: TTSSettings | null) => void;
+}) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    const load = () => setVoices(getVoices());
+    load();
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = load;
+    }
+  }, []);
+
+  const on = !!child.voice;
+  const v: TTSSettings = child.voice ?? { ...defaultTTS };
+  const patch = (p: Partial<TTSSettings>) => onChange({ ...v, ...p });
+  const matching = v.lang ? voices.filter((x) => x.lang.startsWith(v.lang!.slice(0, 2))) : voices;
+
+  return (
+    <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 className="font-medium">Voice preset for {child.name}</h4>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Language, speed and tone used when this child's board speaks.
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={on}
+          onClick={() => onChange(on ? null : { ...defaultTTS })}
+          className={cn(
+            "rounded-xl px-3 py-2 text-sm font-medium",
+            on ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
+          )}
+        >
+          {on ? "Using own voice" : "Using shared voice"}
+        </button>
+      </div>
+
+      {on && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Language</label>
+            <select
+              value={v.lang ?? ""}
+              onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              {SPEECH_LANGS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Voice</label>
+            <select
+              value={v.voiceURI ?? ""}
+              onChange={(e) => patch({ voiceURI: e.target.value || null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">Best match for the language</option>
+              {matching.map((x) => (
+                <option key={x.voiceURI} value={x.voiceURI}>
+                  {x.name} ({x.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={v.rate}
+              onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={v.pitch}
+              onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <div className="flex flex-wrap gap-2">
+              {VOICE_TONES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => patch({ rate: t.rate, pitch: t.pitch })}
+                  title={t.hint}
+                  className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                >
+                  {t.name}
+                </button>
+              ))}
+              <button
+                onClick={() => speak(`Hello ${child.name}, this is your voice.`, v)}
+                className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+              >
+                <Volume2 className="h-3.5 w-3.5" /> Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
