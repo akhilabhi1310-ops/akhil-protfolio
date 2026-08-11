@@ -28,14 +28,15 @@ import {
   UserCog,
   Volume2,
 } from "lucide-react";
+import { useAAC, audit as writeAudit, type Card, type Density, type UILang } from "@/lib/aac-store";
 import {
-  useAAC,
-  audit as writeAudit,
-  type Card,
-  type Density,
-  type UILang,
-} from "@/lib/aac-store";
-import { getVoices, speak, defaultTTS, SPEECH_LANGS, VOICE_TONES, type TTSSettings } from "@/lib/tts";
+  getVoices,
+  speak,
+  defaultTTS,
+  SPEECH_LANGS,
+  VOICE_TONES,
+  type TTSSettings,
+} from "@/lib/tts";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useAuth, validatePassword } from "@/lib/auth-store";
 import {
@@ -51,7 +52,14 @@ import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
 import { BOARD_TEMPLATES } from "@/lib/templates";
 import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
 import { Search } from "lucide-react";
-import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
+import {
+  can,
+  ROLE_BLURB,
+  ROLE_LABEL,
+  ROLE_PERMISSIONS,
+  type Permission,
+  type Role,
+} from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/settings")({
@@ -60,7 +68,8 @@ export const Route = createFileRoute("/settings")({
       { title: "Parent Dashboard — TalkTiles" },
       {
         name: "description",
-        content: "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
+        content:
+          "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -84,7 +93,10 @@ function SettingsPage() {
           <p className="mt-2 text-sm text-muted-foreground">
             This account is in child mode and cannot open the dashboard.
           </p>
-          <Link to="/" className="mt-5 inline-block rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+          <Link
+            to="/"
+            className="mt-5 inline-block rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          >
             Back to board
           </Link>
         </div>
@@ -136,7 +148,10 @@ function SettingsPage() {
             >
               Unlock
             </button>
-            <Link to="/" className="block text-center text-sm text-muted-foreground hover:underline">
+            <Link
+              to="/"
+              className="block text-center text-sm text-muted-foreground hover:underline"
+            >
               ← Back to board
             </Link>
             <p className="pt-2 text-center text-xs text-muted-foreground">
@@ -311,9 +326,7 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
         >
           <div>
             <h2 className="text-2xl font-bold">Hello, {auth.user?.name ?? "there"} 👋</h2>
-            <p className="mt-1 text-sm opacity-80">
-              {role ? ROLE_BLURB[role] : "Signed out"}
-            </p>
+            <p className="mt-1 text-sm opacity-80">{role ? ROLE_BLURB[role] : "Signed out"}</p>
           </div>
           <button
             onClick={() => onGo("appearance")}
@@ -333,12 +346,42 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[
-          { t: "topics" as Tab, icon: Grid3x3, title: "Add a topic", body: "Subjects like Maths, Music or Therapy." },
-          { t: "cards" as Tab, icon: Plus, title: "Add cards", body: "Grow vocabulary with words the child needs." },
-          { t: "appearance" as Tab, icon: ImageIcon, title: "Board background", body: "Colours, gradients and patterns." },
-          { t: "usage" as Tab, icon: BarChart3, title: "Progress", body: "See which words are used most." },
-          { t: "backup" as Tab, icon: Download, title: "Encrypted backup", body: "Password-protected export & restore." },
-          { t: "security" as Tab, icon: ShieldCheck, title: "Security", body: "PIN, session timeout and privacy." },
+          {
+            t: "topics" as Tab,
+            icon: Grid3x3,
+            title: "Add a topic",
+            body: "Subjects like Maths, Music or Therapy.",
+          },
+          {
+            t: "cards" as Tab,
+            icon: Plus,
+            title: "Add cards",
+            body: "Grow vocabulary with words the child needs.",
+          },
+          {
+            t: "appearance" as Tab,
+            icon: ImageIcon,
+            title: "Board background",
+            body: "Colours, gradients and patterns.",
+          },
+          {
+            t: "usage" as Tab,
+            icon: BarChart3,
+            title: "Progress",
+            body: "See which words are used most.",
+          },
+          {
+            t: "backup" as Tab,
+            icon: Download,
+            title: "Encrypted backup",
+            body: "Password-protected export & restore.",
+          },
+          {
+            t: "security" as Tab,
+            icon: ShieldCheck,
+            title: "Security",
+            body: "PIN, session timeout and privacy.",
+          },
         ].map((q) => (
           <button
             key={q.t}
@@ -735,7 +778,6 @@ function TemplatesTab() {
 
 /* ------------------------------------------------------------------ Topics */
 
-
 const TOPIC_COLORS = [
   "#cfe1f5",
   "#d9e8c9",
@@ -911,9 +953,7 @@ function TopicsTab() {
                   className="h-8 w-10 cursor-pointer rounded-md border border-input bg-background"
                   title="Tile colour"
                 />
-                <span className="text-xs text-muted-foreground">
-                  {counts[cat.id] ?? 0} cards
-                </span>
+                <span className="text-xs text-muted-foreground">{counts[cat.id] ?? 0} cards</span>
                 <button
                   onClick={() => {
                     if (
@@ -1238,10 +1278,7 @@ function AppearanceTab() {
           <ImageIcon className="h-5 w-5 text-primary" />
           <h2 className="text-lg font-semibold">Live board preview</h2>
         </div>
-        <div
-          className="overflow-hidden rounded-2xl ring-1 ring-border"
-          style={backgroundStyle(bg)}
-        >
+        <div className="overflow-hidden rounded-2xl ring-1 ring-border" style={backgroundStyle(bg)}>
           <div className="border-b border-border/60 bg-card/80 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
             Tap a picture to start talking…
           </div>
@@ -1453,7 +1490,9 @@ function AppearanceTab() {
               onClick={() => setDensity(d.id)}
               className={cn(
                 "rounded-xl border px-3 py-3 text-left transition",
-                state.density === d.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+                state.density === d.id
+                  ? "border-primary bg-primary/10"
+                  : "border-input hover:bg-accent",
               )}
             >
               <div className="text-sm font-semibold">{d.label}</div>
@@ -1507,7 +1546,9 @@ function LanguageTab() {
               onClick={() => setUILang(l.id)}
               className={cn(
                 "rounded-xl border px-3 py-2 text-left transition",
-                state.uiLang === l.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+                state.uiLang === l.id
+                  ? "border-primary bg-primary/10"
+                  : "border-input hover:bg-accent",
               )}
             >
               <div className="text-sm font-semibold">{l.name}</div>
@@ -1557,10 +1598,7 @@ function UsageTab() {
   const { state, clearUsage } = useAAC();
   const { role } = useAuth();
   const rows = useMemo(() => {
-    const all = [
-      ...state.cards,
-      ...state.quickPhrases.map((q) => ({ ...q, categoryId: "quick" })),
-    ];
+    const all = [...state.cards, ...state.quickPhrases.map((q) => ({ ...q, categoryId: "quick" }))];
     return all
       .map((c) => ({ ...c, count: state.usage[c.id] ?? 0 }))
       .filter((r) => r.count > 0)
@@ -1670,7 +1708,10 @@ function BackupTab() {
         throw new Error("That file is not a TalkTiles offline vocabulary pack.");
       }
       importVocabularyPack(parsed, mode);
-      writeAudit(role ?? "unknown", `Imported offline pack (${mode}) — ${parsed.cards.length} cards`);
+      writeAudit(
+        role ?? "unknown",
+        `Imported offline pack (${mode}) — ${parsed.cards.length} cards`,
+      );
       setPackMsg(
         `Imported ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).`,
       );
@@ -1709,7 +1750,10 @@ function BackupTab() {
         download(json, "json");
         setMsg("Plain backup downloaded — keep it somewhere safe.");
       }
-      writeAudit(role ?? "unknown", encrypt ? "Exported encrypted backup" : "Exported plain backup");
+      writeAudit(
+        role ?? "unknown",
+        encrypt ? "Exported encrypted backup" : "Exported plain backup",
+      );
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -1860,10 +1904,12 @@ function BackupTab() {
               className="hidden"
               onChange={(e) => {
                 const f = e.target.files?.[0];
-                const mode = (e.currentTarget.getAttribute("data-mode") as "merge" | "replace") ?? "merge";
+                const mode =
+                  (e.currentTarget.getAttribute("data-mode") as "merge" | "replace") ?? "merge";
                 e.currentTarget.value = "";
                 if (!f) return;
-                if (mode === "replace" && !confirm("Replace the whole board with this pack?")) return;
+                if (mode === "replace" && !confirm("Replace the whole board with this pack?"))
+                  return;
                 void importPack(f, mode);
               }}
             />
@@ -1875,7 +1921,6 @@ function BackupTab() {
     </div>
   );
 }
-
 
 /* ------------------------------------------------------------------ Access */
 
@@ -1983,7 +2028,9 @@ function AuditTab() {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const csv = [
       "timestamp,actor,action",
-      ...rows.map((a) => [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(",")),
+      ...rows.map((a) =>
+        [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
+      ),
     ].join("\n");
     saveFile(`talktiles-audit-${stamp}.csv`, csv, "text/csv");
   };
@@ -1991,7 +2038,11 @@ function AuditTab() {
   const exportJson = () =>
     saveFile(
       `talktiles-audit-${stamp}.json`,
-      JSON.stringify({ kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows }, null, 2),
+      JSON.stringify(
+        { kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows },
+        null,
+        2,
+      ),
       "application/json",
     );
 

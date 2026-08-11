@@ -20,7 +20,6 @@ import { speak, stopSpeaking, type TTSSettings } from "@/lib/tts";
 import { BOARD_TEMPLATES } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 
-
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
@@ -268,7 +267,6 @@ function BoardPage() {
             )}
           </SubView>
         )}
-
 
         {view.kind === "emergency" && (
           <SubView title="Emergency" onBack={() => setView({ kind: "home" })}>
@@ -604,7 +602,6 @@ function Onboarding({ onDone }: { onDone: () => void }) {
     </div>
   );
 }
-
 
 function SubView({
   title,

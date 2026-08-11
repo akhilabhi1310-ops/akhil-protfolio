@@ -304,7 +304,12 @@ export function audit(actor: string, action: string) {
   setState((s) => ({
     ...s,
     audit: [
-      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), actor, action },
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        at: Date.now(),
+        actor,
+        action,
+      },
       ...s.audit,
     ].slice(0, 300),
   }));
@@ -543,12 +548,15 @@ export function useAAC() {
 
   /** Import a vocabulary pack produced by the offline export. */
   const importVocabularyPack = useCallback(
-    (pack: {
-      categories?: Category[];
-      cards?: Card[];
-      quickPhrases?: QuickPhrase[];
-      favorites?: string[];
-    }, mode: "replace" | "merge") => {
+    (
+      pack: {
+        categories?: Category[];
+        cards?: Card[];
+        quickPhrases?: QuickPhrase[];
+        favorites?: string[];
+      },
+      mode: "replace" | "merge",
+    ) => {
       setState((s) => {
         const categories = pack.categories ?? [];
         const cards = pack.cards ?? [];
@@ -585,7 +593,6 @@ export function useAAC() {
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
     }));
   }, []);
-
 
   return {
     state,
