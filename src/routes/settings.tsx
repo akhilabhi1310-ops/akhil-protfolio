@@ -28,14 +28,15 @@ import {
   UserCog,
   Volume2,
 } from "lucide-react";
+import { useAAC, audit as writeAudit, type Card, type Density, type UILang } from "@/lib/aac-store";
 import {
-  useAAC,
-  audit as writeAudit,
-  type Card,
-  type Density,
-  type UILang,
-} from "@/lib/aac-store";
-import { getVoices, speak } from "@/lib/tts";
+  getVoices,
+  speak,
+  defaultTTS,
+  SPEECH_LANGS,
+  VOICE_TONES,
+  type TTSSettings,
+} from "@/lib/tts";
 import { THEMES, type ThemeId } from "@/lib/themes";
 import { useAuth, validatePassword } from "@/lib/auth-store";
 import {
@@ -47,10 +48,18 @@ import {
   type PatternId,
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
-import { A11Y_LABELS } from "@/lib/a11y";
+import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
 import { BOARD_TEMPLATES } from "@/lib/templates";
 import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
-import { can, ROLE_BLURB, ROLE_LABEL, ROLE_PERMISSIONS, type Permission, type Role } from "@/lib/rbac";
+import { Search } from "lucide-react";
+import {
+  can,
+  ROLE_BLURB,
+  ROLE_LABEL,
+  ROLE_PERMISSIONS,
+  type Permission,
+  type Role,
+} from "@/lib/rbac";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/settings")({
@@ -59,7 +68,8 @@ export const Route = createFileRoute("/settings")({
       { title: "Parent Dashboard — TalkTiles" },
       {
         name: "description",
-        content: "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
+        content:
+          "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -83,7 +93,10 @@ function SettingsPage() {
           <p className="mt-2 text-sm text-muted-foreground">
             This account is in child mode and cannot open the dashboard.
           </p>
-          <Link to="/" className="mt-5 inline-block rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">
+          <Link
+            to="/"
+            className="mt-5 inline-block rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          >
             Back to board
           </Link>
         </div>
@@ -135,7 +148,10 @@ function SettingsPage() {
             >
               Unlock
             </button>
-            <Link to="/" className="block text-center text-sm text-muted-foreground hover:underline">
+            <Link
+              to="/"
+              className="block text-center text-sm text-muted-foreground hover:underline"
+            >
               ← Back to board
             </Link>
             <p className="pt-2 text-center text-xs text-muted-foreground">
@@ -310,9 +326,7 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
         >
           <div>
             <h2 className="text-2xl font-bold">Hello, {auth.user?.name ?? "there"} 👋</h2>
-            <p className="mt-1 text-sm opacity-80">
-              {role ? ROLE_BLURB[role] : "Signed out"}
-            </p>
+            <p className="mt-1 text-sm opacity-80">{role ? ROLE_BLURB[role] : "Signed out"}</p>
           </div>
           <button
             onClick={() => onGo("appearance")}
@@ -332,12 +346,42 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {[
-          { t: "topics" as Tab, icon: Grid3x3, title: "Add a topic", body: "Subjects like Maths, Music or Therapy." },
-          { t: "cards" as Tab, icon: Plus, title: "Add cards", body: "Grow vocabulary with words the child needs." },
-          { t: "appearance" as Tab, icon: ImageIcon, title: "Board background", body: "Colours, gradients and patterns." },
-          { t: "usage" as Tab, icon: BarChart3, title: "Progress", body: "See which words are used most." },
-          { t: "backup" as Tab, icon: Download, title: "Encrypted backup", body: "Password-protected export & restore." },
-          { t: "security" as Tab, icon: ShieldCheck, title: "Security", body: "PIN, session timeout and privacy." },
+          {
+            t: "topics" as Tab,
+            icon: Grid3x3,
+            title: "Add a topic",
+            body: "Subjects like Maths, Music or Therapy.",
+          },
+          {
+            t: "cards" as Tab,
+            icon: Plus,
+            title: "Add cards",
+            body: "Grow vocabulary with words the child needs.",
+          },
+          {
+            t: "appearance" as Tab,
+            icon: ImageIcon,
+            title: "Board background",
+            body: "Colours, gradients and patterns.",
+          },
+          {
+            t: "usage" as Tab,
+            icon: BarChart3,
+            title: "Progress",
+            body: "See which words are used most.",
+          },
+          {
+            t: "backup" as Tab,
+            icon: Download,
+            title: "Encrypted backup",
+            body: "Password-protected export & restore.",
+          },
+          {
+            t: "security" as Tab,
+            icon: ShieldCheck,
+            title: "Security",
+            body: "PIN, session timeout and privacy.",
+          },
         ].map((q) => (
           <button
             key={q.t}
@@ -372,7 +416,16 @@ function Panel({ children, title }: { children: React.ReactNode; title?: string 
 const CHILD_EMOJIS = ["🧒", "👦", "👧", "🧑", "👶", "🐣", "🦊", "🐼"];
 
 function ChildrenTab() {
-  const { state, addChild, updateChild, deleteChild, setChildA11y, setActiveChild } = useAAC();
+  const {
+    state,
+    addChild,
+    updateChild,
+    deleteChild,
+    setChildA11y,
+    setChildVoice,
+    setChildTemplate,
+    setActiveChild,
+  } = useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [emoji, setEmoji] = useState(CHILD_EMOJIS[0]);
@@ -489,8 +542,168 @@ function ChildrenTab() {
               );
             })}
           </div>
+
+          <ChildVoicePanel
+            child={child}
+            onChange={(v) => {
+              setChildVoice(child.id, v);
+              writeAudit(role ?? "unknown", `Updated voice preset for ${child.name}`);
+            }}
+          />
+
+          <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+            <h4 className="font-medium">Board for this child</h4>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Assign a ready-made template so this child sees their own board when they are active.
+            </p>
+            <select
+              value={child.templateId ?? ""}
+              onChange={(e) => {
+                const id = e.target.value || null;
+                setChildTemplate(child.id, id);
+                writeAudit(
+                  role ?? "unknown",
+                  id
+                    ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
+                    : `Reset ${child.name} to the shared board`,
+                );
+              }}
+              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 sm:max-w-md"
+            >
+              <option value="">Shared board (everything in Topics)</option>
+              {BOARD_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.emoji} {t.name} — {t.cards.length} cards
+                </option>
+              ))}
+            </select>
+          </div>
         </Panel>
       ))}
+    </div>
+  );
+}
+
+function ChildVoicePanel({
+  child,
+  onChange,
+}: {
+  child: ChildProfile;
+  onChange: (v: TTSSettings | null) => void;
+}) {
+  const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
+  useEffect(() => {
+    const load = () => setVoices(getVoices());
+    load();
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.onvoiceschanged = load;
+    }
+  }, []);
+
+  const on = !!child.voice;
+  const v: TTSSettings = child.voice ?? { ...defaultTTS };
+  const patch = (p: Partial<TTSSettings>) => onChange({ ...v, ...p });
+  const matching = v.lang ? voices.filter((x) => x.lang.startsWith(v.lang!.slice(0, 2))) : voices;
+
+  return (
+    <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 className="font-medium">Voice preset for {child.name}</h4>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Language, speed and tone used when this child's board speaks.
+          </p>
+        </div>
+        <button
+          role="switch"
+          aria-checked={on}
+          onClick={() => onChange(on ? null : { ...defaultTTS })}
+          className={cn(
+            "rounded-xl px-3 py-2 text-sm font-medium",
+            on ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent",
+          )}
+        >
+          {on ? "Using own voice" : "Using shared voice"}
+        </button>
+      </div>
+
+      {on && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Language</label>
+            <select
+              value={v.lang ?? ""}
+              onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              {SPEECH_LANGS.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Voice</label>
+            <select
+              value={v.voiceURI ?? ""}
+              onChange={(e) => patch({ voiceURI: e.target.value || null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">Best match for the language</option>
+              {matching.map((x) => (
+                <option key={x.voiceURI} value={x.voiceURI}>
+                  {x.name} ({x.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={v.rate}
+              onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={v.pitch}
+              onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <div className="flex flex-wrap gap-2">
+              {VOICE_TONES.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => patch({ rate: t.rate, pitch: t.pitch })}
+                  title={t.hint}
+                  className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                >
+                  {t.name}
+                </button>
+              ))}
+              <button
+                onClick={() => speak(`Hello ${child.name}, this is your voice.`, v)}
+                className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+              >
+                <Volume2 className="h-3.5 w-3.5" /> Preview
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -564,7 +777,6 @@ function TemplatesTab() {
 }
 
 /* ------------------------------------------------------------------ Topics */
-
 
 const TOPIC_COLORS = [
   "#cfe1f5",
@@ -741,9 +953,7 @@ function TopicsTab() {
                   className="h-8 w-10 cursor-pointer rounded-md border border-input bg-background"
                   title="Tile colour"
                 />
-                <span className="text-xs text-muted-foreground">
-                  {counts[cat.id] ?? 0} cards
-                </span>
+                <span className="text-xs text-muted-foreground">{counts[cat.id] ?? 0} cards</span>
                 <button
                   onClick={() => {
                     if (
@@ -1068,10 +1278,7 @@ function AppearanceTab() {
           <ImageIcon className="h-5 w-5 text-primary" />
           <h2 className="text-lg font-semibold">Live board preview</h2>
         </div>
-        <div
-          className="overflow-hidden rounded-2xl ring-1 ring-border"
-          style={backgroundStyle(bg)}
-        >
+        <div className="overflow-hidden rounded-2xl ring-1 ring-border" style={backgroundStyle(bg)}>
           <div className="border-b border-border/60 bg-card/80 px-4 py-2 text-xs text-muted-foreground backdrop-blur">
             Tap a picture to start talking…
           </div>
@@ -1283,7 +1490,9 @@ function AppearanceTab() {
               onClick={() => setDensity(d.id)}
               className={cn(
                 "rounded-xl border px-3 py-3 text-left transition",
-                state.density === d.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+                state.density === d.id
+                  ? "border-primary bg-primary/10"
+                  : "border-input hover:bg-accent",
               )}
             >
               <div className="text-sm font-semibold">{d.label}</div>
@@ -1337,7 +1546,9 @@ function LanguageTab() {
               onClick={() => setUILang(l.id)}
               className={cn(
                 "rounded-xl border px-3 py-2 text-left transition",
-                state.uiLang === l.id ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
+                state.uiLang === l.id
+                  ? "border-primary bg-primary/10"
+                  : "border-input hover:bg-accent",
               )}
             >
               <div className="text-sm font-semibold">{l.name}</div>
@@ -1387,10 +1598,7 @@ function UsageTab() {
   const { state, clearUsage } = useAAC();
   const { role } = useAuth();
   const rows = useMemo(() => {
-    const all = [
-      ...state.cards,
-      ...state.quickPhrases.map((q) => ({ ...q, categoryId: "quick" })),
-    ];
+    const all = [...state.cards, ...state.quickPhrases.map((q) => ({ ...q, categoryId: "quick" }))];
     return all
       .map((c) => ({ ...c, count: state.usage[c.id] ?? 0 }))
       .filter((r) => r.count > 0)
@@ -1486,7 +1694,31 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { state, exportData, importData } = useAAC();
+  const { state, exportData, importData, importVocabularyPack } = useAAC();
+  const packRef = useRef<HTMLInputElement>(null);
+  const [packMsg, setPackMsg] = useState<string | null>(null);
+  const [packErr, setPackErr] = useState<string | null>(null);
+
+  const importPack = async (file: File, mode: "merge" | "replace") => {
+    setPackMsg(null);
+    setPackErr(null);
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
+        throw new Error("That file is not a TalkTiles offline vocabulary pack.");
+      }
+      importVocabularyPack(parsed, mode);
+      writeAudit(
+        role ?? "unknown",
+        `Imported offline pack (${mode}) — ${parsed.cards.length} cards`,
+      );
+      setPackMsg(
+        `Imported ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).`,
+      );
+    } catch (e) {
+      setPackErr((e as Error).message);
+    }
+  };
   const { role } = useAuth();
   const fileRef = useRef<HTMLInputElement>(null);
   const [pass, setPass] = useState("");
@@ -1518,7 +1750,10 @@ function BackupTab() {
         download(json, "json");
         setMsg("Plain backup downloaded — keep it somewhere safe.");
       }
-      writeAudit(role ?? "unknown", encrypt ? "Exported encrypted backup" : "Exported plain backup");
+      writeAudit(
+        role ?? "unknown",
+        encrypt ? "Exported encrypted backup" : "Exported plain backup",
+      );
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -1636,11 +1871,56 @@ function BackupTab() {
             <Download className="h-4 w-4" /> Vocabulary pack (JSON)
           </button>
         </div>
+
+        <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
+          <h4 className="font-medium">Import an offline pack</h4>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Load a vocabulary pack exported from another device — from a school tablet or a
+            therapist's board. Add keeps your current board; replace swaps it entirely.
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              onClick={() => {
+                packRef.current?.setAttribute("data-mode", "merge");
+                packRef.current?.click();
+              }}
+              className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+            >
+              <Upload className="h-4 w-4" /> Add pack to board
+            </button>
+            <button
+              onClick={() => {
+                packRef.current?.setAttribute("data-mode", "replace");
+                packRef.current?.click();
+              }}
+              className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+            >
+              <Upload className="h-4 w-4" /> Replace board with pack
+            </button>
+            <input
+              ref={packRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                const mode =
+                  (e.currentTarget.getAttribute("data-mode") as "merge" | "replace") ?? "merge";
+                e.currentTarget.value = "";
+                if (!f) return;
+                if (mode === "replace" && !confirm("Replace the whole board with this pack?"))
+                  return;
+                void importPack(f, mode);
+              }}
+            />
+          </div>
+          {packMsg && <p className="mt-3 text-sm text-primary">{packMsg}</p>}
+          {packErr && <p className="mt-3 text-sm text-destructive">{packErr}</p>}
+        </div>
       </Panel>
     </div>
   );
 }
-
 
 /* ------------------------------------------------------------------ Access */
 
@@ -1722,22 +2002,113 @@ function AccessTab() {
 
 function AuditTab() {
   const { state, clearAudit } = useAAC();
+  const [q, setQ] = useState("");
+  const [actor, setActor] = useState("all");
+
+  const actors = useMemo(
+    () => Array.from(new Set(state.audit.map((a) => a.actor))).sort(),
+    [state.audit],
+  );
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return state.audit.filter(
+      (a) =>
+        (actor === "all" || a.actor === actor) &&
+        (!needle ||
+          a.action.toLowerCase().includes(needle) ||
+          a.actor.toLowerCase().includes(needle) ||
+          new Date(a.at).toLocaleString().toLowerCase().includes(needle)),
+    );
+  }, [state.audit, q, actor]);
+
+  const stamp = new Date().toISOString().slice(0, 10);
+
+  const exportCsv = () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const csv = [
+      "timestamp,actor,action",
+      ...rows.map((a) =>
+        [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
+      ),
+    ].join("\n");
+    saveFile(`talktiles-audit-${stamp}.csv`, csv, "text/csv");
+  };
+
+  const exportJson = () =>
+    saveFile(
+      `talktiles-audit-${stamp}.json`,
+      JSON.stringify(
+        { kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows },
+        null,
+        2,
+      ),
+      "application/json",
+    );
+
   return (
     <Panel>
-      <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-lg font-semibold">Audit log ({state.audit.length})</h2>
-        <button
-          onClick={clearAudit}
-          className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
-        >
-          Clear
-        </button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          Audit log ({rows.length}
+          {rows.length !== state.audit.length ? ` of ${state.audit.length}` : ""})
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={exportCsv}
+            disabled={rows.length === 0}
+            className="flex items-center gap-1.5 rounded-xl bg-primary px-3 py-1.5 text-sm font-medium text-primary-foreground hover:brightness-110 disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" /> CSV
+          </button>
+          <button
+            onClick={exportJson}
+            disabled={rows.length === 0}
+            className="flex items-center gap-1.5 rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" /> JSON
+          </button>
+          <button
+            onClick={clearAudit}
+            className="rounded-xl bg-secondary px-3 py-1.5 text-sm hover:bg-accent"
+          >
+            Clear
+          </button>
+        </div>
       </div>
-      {state.audit.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No changes recorded yet.</p>
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        <div className="relative min-w-52 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search actions, people or dates…"
+            className="w-full rounded-xl border border-input bg-background py-2 pl-9 pr-3"
+          />
+        </div>
+        <select
+          value={actor}
+          onChange={(e) => setActor(e.target.value)}
+          className="rounded-xl border border-input bg-background px-3 py-2"
+          aria-label="Filter by person"
+        >
+          <option value="all">Everyone</option>
+          {actors.map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {state.audit.length === 0 ? "No changes recorded yet." : "No entries match that search."}
+        </p>
       ) : (
         <ul className="divide-y divide-border text-sm">
-          {state.audit.map((a) => (
+          {rows.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-3 py-2">
               <span>{a.action}</span>
               <span className="shrink-0 text-xs text-muted-foreground">

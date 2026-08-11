@@ -258,6 +258,8 @@ function load(): AACState {
     const children = (parsed.children ?? initialState.children).map((c) => ({
       ...c,
       a11y: { ...defaultA11y, ...(c.a11y ?? {}) },
+      voice: c.voice ? { ...defaultTTS, ...c.voice } : null,
+      templateId: c.templateId ?? null,
     }));
     return {
       ...initialState,
@@ -302,7 +304,12 @@ export function audit(actor: string, action: string) {
   setState((s) => ({
     ...s,
     audit: [
-      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), actor, action },
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        at: Date.now(),
+        actor,
+        action,
+      },
       ...s.audit,
     ].slice(0, 300),
   }));
@@ -454,7 +461,10 @@ export function useAAC() {
     const id = `child-${Date.now()}`;
     setState((s) => ({
       ...s,
-      children: [...s.children, { id, name, emoji, a11y: { ...defaultA11y } }],
+      children: [
+        ...s.children,
+        { id, name, emoji, a11y: { ...defaultA11y }, voice: null, templateId: null },
+      ],
       activeChildId: id,
     }));
     return id;
@@ -471,6 +481,22 @@ export function useAAC() {
     setState((s) => ({
       ...s,
       children: s.children.map((c) => (c.id === id ? { ...c, a11y: { ...c.a11y, ...patch } } : c)),
+    }));
+  }, []);
+
+  /** Set (or clear, with null) a child's own voice preset. */
+  const setChildVoice = useCallback((id: string, voice: TTSSettings | null) => {
+    setState((s) => ({
+      ...s,
+      children: s.children.map((c) => (c.id === id ? { ...c, voice } : c)),
+    }));
+  }, []);
+
+  /** Assign a board template to a child, or null for the shared board. */
+  const setChildTemplate = useCallback((id: string, templateId: string | null) => {
+    setState((s) => ({
+      ...s,
+      children: s.children.map((c) => (c.id === id ? { ...c, templateId } : c)),
     }));
   }, []);
 
@@ -520,6 +546,44 @@ export function useAAC() {
     });
   }, []);
 
+  /** Import a vocabulary pack produced by the offline export. */
+  const importVocabularyPack = useCallback(
+    (
+      pack: {
+        categories?: Category[];
+        cards?: Card[];
+        quickPhrases?: QuickPhrase[];
+        favorites?: string[];
+      },
+      mode: "replace" | "merge",
+    ) => {
+      setState((s) => {
+        const categories = pack.categories ?? [];
+        const cards = pack.cards ?? [];
+        const quickPhrases = pack.quickPhrases ?? [];
+        if (mode === "replace") {
+          return {
+            ...s,
+            categories,
+            cards,
+            quickPhrases,
+            favorites: (pack.favorites ?? []).filter((f) => cards.some((c) => c.id === f)),
+          };
+        }
+        const catIds = new Set(s.categories.map((c) => c.id));
+        const cardIds = new Set(s.cards.map((c) => c.id));
+        const qIds = new Set(s.quickPhrases.map((q) => q.id));
+        return {
+          ...s,
+          categories: [...s.categories, ...categories.filter((c) => !catIds.has(c.id))],
+          cards: [...s.cards, ...cards.filter((c) => !cardIds.has(c.id))],
+          quickPhrases: [...s.quickPhrases, ...quickPhrases.filter((q) => !qIds.has(q.id))],
+        };
+      });
+    },
+    [],
+  );
+
   const exportData = useCallback(() => JSON.stringify(getState(), null, 2), []);
   const importData = useCallback((json: string) => {
     const parsed = JSON.parse(json) as Partial<AACState>;
@@ -529,7 +593,6 @@ export function useAAC() {
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
     }));
   }, []);
-
 
   return {
     state,
@@ -562,7 +625,10 @@ export function useAAC() {
     updateChild,
     deleteChild,
     setChildA11y,
+    setChildVoice,
+    setChildTemplate,
     setActiveChild,
+    importVocabularyPack,
     setOnboarded,
     applyTemplate,
     exportData,

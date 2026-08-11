@@ -1,3 +1,4 @@
+import type { TTSSettings } from "./tts";
 export type A11ySettings = {
   highContrast: boolean; // low-vision high contrast palette
   bigText: boolean; // larger labels
@@ -19,10 +20,14 @@ export type ChildProfile = {
   name: string;
   emoji: string;
   a11y: A11ySettings;
+  /** Per-child voice preset. null = use the shared board voice. */
+  voice?: TTSSettings | null;
+  /** Board template assigned to this child. null = the shared board. */
+  templateId?: string | null;
 };
 
 export const defaultChildren: ChildProfile[] = [
-  { id: "child-1", name: "My child", emoji: "🧒", a11y: { ...defaultA11y } },
+  { id: "child-1", name: "My child", emoji: "🧒", a11y: { ...defaultA11y }, voice: null, templateId: null },
 ];
 
 const STOP_WORDS = new Set(["i", "am", "a", "the", "my", "me", "is", "it", "to", "please"]);

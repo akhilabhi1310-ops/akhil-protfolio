@@ -12,6 +12,9 @@ export function SessionGuard() {
   const { state, unlock, logout } = useAuth();
   const [pw, setPw] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => setMounted(true), []);
 
   const timeoutMin = aac.sessionTimeoutMin;
 
@@ -32,7 +35,7 @@ export function SessionGuard() {
     };
   }, [timeoutMin, state]);
 
-  if (!state.loggedIn || !state.lockedOut) return null;
+  if (!mounted || !state.loggedIn || !state.lockedOut) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/95 p-4 backdrop-blur">
