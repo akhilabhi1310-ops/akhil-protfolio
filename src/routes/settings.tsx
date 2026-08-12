@@ -2095,15 +2095,24 @@ function BackupTab() {
           browser with no internet and still speaks aloud using the device voice — useful for
           hospital visits, buses and schools with no Wi-Fi.
         </p>
+        <p className="mt-2 text-sm">
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold">
+            Current pack version {packLabel(state.offlinePackRevision)}
+          </span>{" "}
+          <span className="text-xs text-muted-foreground">
+            Every export bumps the revision so you can tell newer packs from older ones.
+          </span>
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             onClick={() => {
+              const rev = nextPackRevision();
               saveFile(
-                `talktiles-offline-${new Date().toISOString().slice(0, 10)}.html`,
-                offlineHtml(state),
+                `talktiles-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                offlineHtml(state, rev),
                 "text/html",
               );
-              writeAudit(role ?? "unknown", "Exported offline board (HTML)");
+              writeAudit(role ?? "unknown", `Exported offline board (HTML) ${packLabel(rev)}`);
             }}
             className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
           >
@@ -2111,12 +2120,13 @@ function BackupTab() {
           </button>
           <button
             onClick={() => {
+              const rev = nextPackRevision();
               saveFile(
-                `talktiles-vocabulary-${new Date().toISOString().slice(0, 10)}.json`,
-                JSON.stringify(vocabularyPack(state), null, 2),
+                `talktiles-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
-              writeAudit(role ?? "unknown", "Exported vocabulary pack");
+              writeAudit(role ?? "unknown", `Exported vocabulary pack ${packLabel(rev)}`);
             }}
             className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
           >
