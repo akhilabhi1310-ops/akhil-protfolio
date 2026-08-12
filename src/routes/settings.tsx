@@ -32,6 +32,7 @@ import { useAAC, audit as writeAudit, type Card, type Density, type UILang } fro
 import {
   getVoices,
   speak,
+  stopSpeaking,
   defaultTTS,
   SPEECH_LANGS,
   VOICE_TONES,
@@ -725,6 +726,14 @@ function SosContactsPanel() {
   );
 }
 
+const TEST_SCRIPTS: { id: string; label: string; text: (name: string) => string }[] = [
+  { id: "hello", label: "Greeting", text: (n) => `Hello, my name is ${n}. Nice to meet you.` },
+  { id: "need", label: "Asking for something", text: () => "I want water, please. I am thirsty." },
+  { id: "feel", label: "Feelings", text: () => "I feel happy today. I am not tired." },
+  { id: "help", label: "Calling for help", text: () => "Help me please. I need my grown-up now." },
+  { id: "count", label: "Counting", text: () => "One, two, three, four, five." },
+];
+
 function ChildVoicePanel({
   child,
   onChange,
@@ -742,9 +751,30 @@ function ChildVoicePanel({
   }, []);
 
   const on = !!child.voice;
-  const v: TTSSettings = child.voice ?? { ...defaultTTS };
-  const patch = (p: Partial<TTSSettings>) => onChange({ ...v, ...p });
+  const saved: TTSSettings = child.voice ?? { ...defaultTTS };
+  // Draft settings — the Voice Test plays these before anything is saved.
+  const [draft, setDraft] = useState<TTSSettings>(saved);
+  useEffect(() => {
+    setDraft(child.voice ?? { ...defaultTTS });
+  }, [child.id, child.voice]);
+
+  const [scriptId, setScriptId] = useState(TEST_SCRIPTS[0].id);
+  const [custom, setCustom] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+
+  const v = draft;
+  const patch = (p: Partial<TTSSettings>) => setDraft((d) => ({ ...d, ...p }));
   const matching = v.lang ? voices.filter((x) => x.lang.startsWith(v.lang!.slice(0, 2))) : voices;
+  const dirty = on && JSON.stringify(draft) !== JSON.stringify(saved);
+  const script = TEST_SCRIPTS.find((t) => t.id === scriptId) ?? TEST_SCRIPTS[0];
+  const testText = custom.trim() || script.text(child.name || "friend");
+
+  const playTest = () => {
+    stopSpeaking();
+    setSpeaking(true);
+    speak(testText, v);
+    window.setTimeout(() => setSpeaking(false), Math.min(12000, testText.length * 90));
+  };
 
   return (
     <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
@@ -769,62 +799,62 @@ function ChildVoicePanel({
       </div>
 
       {on && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Language</label>
-            <select
-              value={v.lang ?? ""}
-              onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2"
-            >
-              {SPEECH_LANGS.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Voice</label>
-            <select
-              value={v.voiceURI ?? ""}
-              onChange={(e) => patch({ voiceURI: e.target.value || null })}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2"
-            >
-              <option value="">Best match for the language</option>
-              {matching.map((x) => (
-                <option key={x.voiceURI} value={x.voiceURI}>
-                  {x.name} ({x.lang})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={v.rate}
-              onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={v.pitch}
-              onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
-              className="w-full"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <div className="flex flex-wrap gap-2">
+        <>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Language</label>
+              <select
+                value={v.lang ?? ""}
+                onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2"
+              >
+                {SPEECH_LANGS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Voice</label>
+              <select
+                value={v.voiceURI ?? ""}
+                onChange={(e) => patch({ voiceURI: e.target.value || null })}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2"
+              >
+                <option value="">Best match for the language</option>
+                {matching.map((x) => (
+                  <option key={x.voiceURI} value={x.voiceURI}>
+                    {x.name} ({x.lang})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={v.rate}
+                onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={v.pitch}
+                onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="sm:col-span-2 flex flex-wrap gap-2">
               {VOICE_TONES.map((t) => (
                 <button
                   key={t.id}
@@ -835,15 +865,86 @@ function ChildVoicePanel({
                   {t.name}
                 </button>
               ))}
-              <button
-                onClick={() => speak(`Hello ${child.name}, this is your voice.`, v)}
-                className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+            </div>
+          </div>
+
+          {/* Voice Test */}
+          <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="flex items-center gap-2 font-medium">
+                <Volume2 className="h-4 w-4" /> Voice test
+              </h5>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs font-semibold",
+                  dirty ? "bg-amber-500/15 text-amber-700" : "bg-secondary text-muted-foreground",
+                )}
               >
-                <Volume2 className="h-3.5 w-3.5" /> Preview
+                {dirty ? "Unsaved changes" : "Saved settings"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Plays a short script with the settings above — try it before you save.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {TEST_SCRIPTS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setScriptId(t.id);
+                    setCustom("");
+                  }}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-xs font-medium",
+                    scriptId === t.id && !custom.trim()
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary hover:bg-accent",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <input
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="Or type your own test sentence…"
+              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+            />
+            <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-sm italic">“{testText}”</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={playTest}
+                className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                <Volume2 className="h-4 w-4" /> {speaking ? "Playing…" : "Play test"}
+              </button>
+              <button
+                onClick={() => {
+                  stopSpeaking();
+                  setSpeaking(false);
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Stop
+              </button>
+              <button
+                onClick={() => onChange({ ...draft })}
+                disabled={!dirty}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110 disabled:opacity-40"
+              >
+                Save voice preset
+              </button>
+              <button
+                onClick={() => setDraft(saved)}
+                disabled={!dirty}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+              >
+                Revert
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
