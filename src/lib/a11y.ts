@@ -24,10 +24,12 @@ export type ChildProfile = {
   voice?: TTSSettings | null;
   /** Board template assigned to this child. null = the shared board. */
   templateId?: string | null;
+  /** Template folder assigned to this child (all templates in it, merged). */
+  templateFolder?: string | null;
 };
 
 export const defaultChildren: ChildProfile[] = [
-  { id: "child-1", name: "My child", emoji: "🧒", a11y: { ...defaultA11y }, voice: null, templateId: null },
+  { id: "child-1", name: "My child", emoji: "🧒", a11y: { ...defaultA11y }, voice: null, templateId: null, templateFolder: null },
 ];
 
 const STOP_WORDS = new Set(["i", "am", "a", "the", "my", "me", "is", "it", "to", "please"]);
