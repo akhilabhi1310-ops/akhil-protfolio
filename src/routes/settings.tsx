@@ -965,8 +965,15 @@ function TemplatesTab() {
           {state.categories.length} topics / {state.cards.length} cards).
         </p>
       </Panel>
-      <div className="grid gap-4 md:grid-cols-2">
-        {BOARD_TEMPLATES.map((tpl) => (
+      {TEMPLATE_FOLDERS.map((folder) => (
+        <div key={folder.id} className="space-y-3">
+          <div className="flex items-center gap-2 px-1">
+            <span className="text-xl">{folder.emoji}</span>
+            <h3 className="font-semibold">{folder.name}</h3>
+            <span className="text-xs text-muted-foreground">{folder.blurb}</span>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {templatesInFolder(folder.id).map((tpl) => (
           <div key={tpl.id} className="rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
             <div className="flex items-start gap-3">
               <span className="text-4xl">{tpl.emoji}</span>
