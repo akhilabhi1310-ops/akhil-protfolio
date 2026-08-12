@@ -32,6 +32,7 @@ import { useAAC, audit as writeAudit, type Card, type Density, type UILang } fro
 import {
   getVoices,
   speak,
+  stopSpeaking,
   defaultTTS,
   SPEECH_LANGS,
   VOICE_TONES,
@@ -49,8 +50,15 @@ import {
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
 import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
-import { BOARD_TEMPLATES } from "@/lib/templates";
-import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
+import { BOARD_TEMPLATES, TEMPLATE_FOLDERS, templatesInFolder } from "@/lib/templates";
+import {
+  download as saveFile,
+  offlineHtml,
+  packLabel,
+  PACK_FORMAT,
+  readPackMeta,
+  vocabularyPack,
+} from "@/lib/offline-pack";
 import { Search } from "lucide-react";
 import {
   can,
@@ -424,6 +432,7 @@ function ChildrenTab() {
     setChildA11y,
     setChildVoice,
     setChildTemplate,
+    setChildTemplateFolder,
     setActiveChild,
   } = useAAC();
   const { role } = useAuth();
@@ -556,33 +565,175 @@ function ChildrenTab() {
             <p className="mt-1 text-xs text-muted-foreground">
               Assign a ready-made template so this child sees their own board when they are active.
             </p>
-            <select
-              value={child.templateId ?? ""}
-              onChange={(e) => {
-                const id = e.target.value || null;
-                setChildTemplate(child.id, id);
-                writeAudit(
-                  role ?? "unknown",
-                  id
-                    ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
-                    : `Reset ${child.name} to the shared board`,
-                );
-              }}
-              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 sm:max-w-md"
-            >
-              <option value="">Shared board (everything in Topics)</option>
-              {BOARD_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.emoji} {t.name} — {t.cards.length} cards
-                </option>
-              ))}
-            </select>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">Whole folder</label>
+                <select
+                  value={child.templateFolder ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value || null;
+                    setChildTemplateFolder(child.id, id);
+                    writeAudit(
+                      role ?? "unknown",
+                      id
+                        ? `Assigned folder "${TEMPLATE_FOLDERS.find((f) => f.id === id)?.name}" to ${child.name}`
+                        : `Cleared folder assignment for ${child.name}`,
+                    );
+                  }}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2"
+                >
+                  <option value="">No folder</option>
+                  {TEMPLATE_FOLDERS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.emoji} {f.name} — {templatesInFolder(f.id).length} boards
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">Single template</label>
+                <select
+                  value={child.templateId ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value || null;
+                    setChildTemplate(child.id, id);
+                    writeAudit(
+                      role ?? "unknown",
+                      id
+                        ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
+                        : `Reset ${child.name} to the shared board`,
+                    );
+                  }}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2"
+                >
+                  <option value="">Shared board (everything in Topics)</option>
+                  {TEMPLATE_FOLDERS.map((f) => (
+                    <optgroup key={f.id} label={`${f.emoji} ${f.name}`}>
+                      {templatesInFolder(f.id).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.emoji} {t.name} — {t.cards.length} cards
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {child.templateFolder
+                ? `Using every board in ${TEMPLATE_FOLDERS.find((f) => f.id === child.templateFolder)?.name}, merged together.`
+                : child.templateId
+                  ? "Using one template board."
+                  : "Using the shared board."}
+            </p>
           </div>
         </Panel>
       ))}
+
+      <SosContactsPanel />
     </div>
   );
 }
+
+/* --------------------------------------------------- Emergency SOS contacts */
+
+function SosContactsPanel() {
+  const { state, addSosContact, updateSosContact, deleteSosContact } = useAAC();
+  const { role } = useAuth();
+  const [name, setName] = useState("");
+  const [relation, setRelation] = useState("");
+  const [phone, setPhone] = useState("");
+
+  return (
+    <Panel title="Emergency SOS contacts">
+      <p className="mb-4 text-sm text-muted-foreground">
+        These people appear on the child's SOS panel as one-tap call buttons. Numbers stay on this
+        device and are never shared.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <input
+          value={relation}
+          onChange={(e) => setRelation(e.target.value)}
+          placeholder="Relation (mum, school nurse)"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Phone number"
+          inputMode="tel"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <button
+          onClick={() => {
+            if (!name.trim() || !phone.trim()) return;
+            addSosContact(name.trim(), relation.trim(), phone.trim());
+            writeAudit(role ?? "unknown", `Added SOS contact "${name.trim()}"`);
+            setName("");
+            setRelation("");
+            setPhone("");
+          }}
+          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+        >
+          <Plus className="h-4 w-4" /> Add contact
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-2">
+        {state.sosContacts.length === 0 && (
+          <p className="text-sm text-muted-foreground">No emergency contacts yet.</p>
+        )}
+        {state.sosContacts.map((ct) => (
+          <div
+            key={ct.id}
+            className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
+          >
+            <input
+              value={ct.name}
+              onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
+            />
+            <input
+              value={ct.relation}
+              onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+            <input
+              value={ct.phone}
+              onChange={(e) => updateSosContact(ct.id, { phone: e.target.value })}
+              inputMode="tel"
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+            <button
+              onClick={() => {
+                deleteSosContact(ct.id);
+                writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
+              }}
+              aria-label={`Remove ${ct.name}`}
+              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+const TEST_SCRIPTS: { id: string; label: string; text: (name: string) => string }[] = [
+  { id: "hello", label: "Greeting", text: (n) => `Hello, my name is ${n}. Nice to meet you.` },
+  { id: "need", label: "Asking for something", text: () => "I want water, please. I am thirsty." },
+  { id: "feel", label: "Feelings", text: () => "I feel happy today. I am not tired." },
+  { id: "help", label: "Calling for help", text: () => "Help me please. I need my grown-up now." },
+  { id: "count", label: "Counting", text: () => "One, two, three, four, five." },
+];
 
 function ChildVoicePanel({
   child,
@@ -601,9 +752,30 @@ function ChildVoicePanel({
   }, []);
 
   const on = !!child.voice;
-  const v: TTSSettings = child.voice ?? { ...defaultTTS };
-  const patch = (p: Partial<TTSSettings>) => onChange({ ...v, ...p });
+  const saved: TTSSettings = child.voice ?? { ...defaultTTS };
+  // Draft settings — the Voice Test plays these before anything is saved.
+  const [draft, setDraft] = useState<TTSSettings>(saved);
+  useEffect(() => {
+    setDraft(child.voice ?? { ...defaultTTS });
+  }, [child.id, child.voice]);
+
+  const [scriptId, setScriptId] = useState(TEST_SCRIPTS[0].id);
+  const [custom, setCustom] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+
+  const v = draft;
+  const patch = (p: Partial<TTSSettings>) => setDraft((d) => ({ ...d, ...p }));
   const matching = v.lang ? voices.filter((x) => x.lang.startsWith(v.lang!.slice(0, 2))) : voices;
+  const dirty = on && JSON.stringify(draft) !== JSON.stringify(saved);
+  const script = TEST_SCRIPTS.find((t) => t.id === scriptId) ?? TEST_SCRIPTS[0];
+  const testText = custom.trim() || script.text(child.name || "friend");
+
+  const playTest = () => {
+    stopSpeaking();
+    setSpeaking(true);
+    speak(testText, v);
+    window.setTimeout(() => setSpeaking(false), Math.min(12000, testText.length * 90));
+  };
 
   return (
     <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
@@ -628,62 +800,62 @@ function ChildVoicePanel({
       </div>
 
       {on && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Language</label>
-            <select
-              value={v.lang ?? ""}
-              onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2"
-            >
-              {SPEECH_LANGS.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Voice</label>
-            <select
-              value={v.voiceURI ?? ""}
-              onChange={(e) => patch({ voiceURI: e.target.value || null })}
-              className="w-full rounded-xl border border-input bg-background px-3 py-2"
-            >
-              <option value="">Best match for the language</option>
-              {matching.map((x) => (
-                <option key={x.voiceURI} value={x.voiceURI}>
-                  {x.name} ({x.lang})
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={v.rate}
-              onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.05}
-              value={v.pitch}
-              onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
-              className="w-full"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <div className="flex flex-wrap gap-2">
+        <>
+          <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Language</label>
+              <select
+                value={v.lang ?? ""}
+                onChange={(e) => patch({ lang: e.target.value || null, voiceURI: null })}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2"
+              >
+                {SPEECH_LANGS.map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Voice</label>
+              <select
+                value={v.voiceURI ?? ""}
+                onChange={(e) => patch({ voiceURI: e.target.value || null })}
+                className="w-full rounded-xl border border-input bg-background px-3 py-2"
+              >
+                <option value="">Best match for the language</option>
+                {matching.map((x) => (
+                  <option key={x.voiceURI} value={x.voiceURI}>
+                    {x.name} ({x.lang})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Speed: {v.rate.toFixed(2)}</label>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={v.rate}
+                onChange={(e) => patch({ rate: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-sm font-medium">Tone: {v.pitch.toFixed(2)}</label>
+              <input
+                type="range"
+                min={0.5}
+                max={1.5}
+                step={0.05}
+                value={v.pitch}
+                onChange={(e) => patch({ pitch: parseFloat(e.target.value) })}
+                className="w-full"
+              />
+            </div>
+            <div className="sm:col-span-2 flex flex-wrap gap-2">
               {VOICE_TONES.map((t) => (
                 <button
                   key={t.id}
@@ -694,15 +866,86 @@ function ChildVoicePanel({
                   {t.name}
                 </button>
               ))}
-              <button
-                onClick={() => speak(`Hello ${child.name}, this is your voice.`, v)}
-                className="flex items-center gap-1.5 rounded-full bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+            </div>
+          </div>
+
+          {/* Voice Test */}
+          <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="flex items-center gap-2 font-medium">
+                <Volume2 className="h-4 w-4" /> Voice test
+              </h5>
+              <span
+                className={cn(
+                  "rounded-full px-2.5 py-1 text-xs font-semibold",
+                  dirty ? "bg-amber-500/15 text-amber-700" : "bg-secondary text-muted-foreground",
+                )}
               >
-                <Volume2 className="h-3.5 w-3.5" /> Preview
+                {dirty ? "Unsaved changes" : "Saved settings"}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Plays a short script with the settings above — try it before you save.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {TEST_SCRIPTS.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    setScriptId(t.id);
+                    setCustom("");
+                  }}
+                  className={cn(
+                    "rounded-full px-3 py-1.5 text-xs font-medium",
+                    scriptId === t.id && !custom.trim()
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary hover:bg-accent",
+                  )}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+            <input
+              value={custom}
+              onChange={(e) => setCustom(e.target.value)}
+              placeholder="Or type your own test sentence…"
+              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 text-sm"
+            />
+            <p className="mt-2 rounded-xl bg-muted/60 px-3 py-2 text-sm italic">“{testText}”</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={playTest}
+                className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                <Volume2 className="h-4 w-4" /> {speaking ? "Playing…" : "Play test"}
+              </button>
+              <button
+                onClick={() => {
+                  stopSpeaking();
+                  setSpeaking(false);
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Stop
+              </button>
+              <button
+                onClick={() => onChange({ ...draft })}
+                disabled={!dirty}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110 disabled:opacity-40"
+              >
+                Save voice preset
+              </button>
+              <button
+                onClick={() => setDraft(saved)}
+                disabled={!dirty}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+              >
+                Revert
               </button>
             </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );
@@ -723,8 +966,15 @@ function TemplatesTab() {
           {state.categories.length} topics / {state.cards.length} cards).
         </p>
       </Panel>
-      <div className="grid gap-4 md:grid-cols-2">
-        {BOARD_TEMPLATES.map((tpl) => (
+      {TEMPLATE_FOLDERS.map((folder) => (
+        <div key={folder.id} className="space-y-3">
+          <div className="flex items-center gap-2 px-1">
+            <span className="text-xl">{folder.emoji}</span>
+            <h3 className="font-semibold">{folder.name}</h3>
+            <span className="text-xs text-muted-foreground">{folder.blurb}</span>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            {templatesInFolder(folder.id).map((tpl) => (
           <div key={tpl.id} className="rounded-3xl bg-card p-5 shadow-sm ring-1 ring-border">
             <div className="flex items-start gap-3">
               <span className="text-4xl">{tpl.emoji}</span>
@@ -770,9 +1020,12 @@ function TemplatesTab() {
               </button>
             </div>
           </div>
-        ))}
-      </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
+
   );
 }
 
@@ -1694,7 +1947,7 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { state, exportData, importData, importVocabularyPack } = useAAC();
+  const { state, exportData, importData, importVocabularyPack, nextPackRevision } = useAAC();
   const packRef = useRef<HTMLInputElement>(null);
   const [packMsg, setPackMsg] = useState<string | null>(null);
   const [packErr, setPackErr] = useState<string | null>(null);
@@ -1707,13 +1960,15 @@ function BackupTab() {
       if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
         throw new Error("That file is not a TalkTiles offline vocabulary pack.");
       }
+      const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
+      const version = `v${meta.format}.${meta.revision}`;
       writeAudit(
         role ?? "unknown",
-        `Imported offline pack (${mode}) — ${parsed.cards.length} cards`,
+        `Imported offline pack ${version} (${mode}) — ${parsed.cards.length} cards`,
       );
       setPackMsg(
-        `Imported ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).`,
+        `Imported pack ${version}${meta.exportedAt ? ` from ${new Date(meta.exportedAt).toLocaleDateString()}` : ""} — ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).${meta.format > PACK_FORMAT ? " This pack is newer than this app; some settings may be ignored." : ""}`,
       );
     } catch (e) {
       setPackErr((e as Error).message);
@@ -1843,15 +2098,24 @@ function BackupTab() {
           browser with no internet and still speaks aloud using the device voice — useful for
           hospital visits, buses and schools with no Wi-Fi.
         </p>
+        <p className="mt-2 text-sm">
+          <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold">
+            Current pack version {packLabel(state.offlinePackRevision)}
+          </span>{" "}
+          <span className="text-xs text-muted-foreground">
+            Every export bumps the revision so you can tell newer packs from older ones.
+          </span>
+        </p>
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             onClick={() => {
+              const rev = nextPackRevision();
               saveFile(
-                `talktiles-offline-${new Date().toISOString().slice(0, 10)}.html`,
-                offlineHtml(state),
+                `talktiles-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                offlineHtml(state, rev),
                 "text/html",
               );
-              writeAudit(role ?? "unknown", "Exported offline board (HTML)");
+              writeAudit(role ?? "unknown", `Exported offline board (HTML) ${packLabel(rev)}`);
             }}
             className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
           >
@@ -1859,12 +2123,13 @@ function BackupTab() {
           </button>
           <button
             onClick={() => {
+              const rev = nextPackRevision();
               saveFile(
-                `talktiles-vocabulary-${new Date().toISOString().slice(0, 10)}.json`,
-                JSON.stringify(vocabularyPack(state), null, 2),
+                `talktiles-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
-              writeAudit(role ?? "unknown", "Exported vocabulary pack");
+              writeAudit(role ?? "unknown", `Exported vocabulary pack ${packLabel(rev)}`);
             }}
             className="flex items-center gap-2 rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
           >

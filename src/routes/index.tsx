@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  Phone,
   Volume2,
   Delete,
   X,
@@ -13,11 +14,11 @@ import {
   Eye,
   ChevronDown,
 } from "lucide-react";
-import { useAAC, type Card, type Category } from "@/lib/aac-store";
+import { useAAC, type Card, type Category, type QuickPhrase } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
 import { speak, stopSpeaking, type TTSSettings } from "@/lib/tts";
-import { BOARD_TEMPLATES } from "@/lib/templates";
+import { BOARD_TEMPLATES, mergeFolder } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -70,13 +71,26 @@ function BoardPage() {
   const voice: TTSSettings = child?.voice ?? state.tts;
   const [sos, setSos] = useState(false);
 
-  // A child can have a board template assigned to them; otherwise the shared board.
-  const assigned = child?.templateId
-    ? BOARD_TEMPLATES.find((t) => t.id === child.templateId)
-    : undefined;
+  // A child can have a template — or a whole template folder — assigned to them.
+  const assigned = useMemo<
+    { categories: Category[]; cards: Card[]; quickPhrases: QuickPhrase[] } | undefined
+  >(() => {
+    if (child?.templateFolder) {
+      const merged = mergeFolder(child.templateFolder);
+      return merged.categories.length ? merged : undefined;
+    }
+    if (child?.templateId) {
+      const t = BOARD_TEMPLATES.find((x) => x.id === child.templateId);
+      return t
+        ? { categories: t.categories, cards: t.cards, quickPhrases: t.quickPhrases }
+        : undefined;
+    }
+    return undefined;
+  }, [child?.templateFolder, child?.templateId]);
   const categories = assigned ? assigned.categories : state.categories;
   const allCards = assigned ? assigned.cards : state.cards;
   const quickPhrases = assigned ? assigned.quickPhrases : state.quickPhrases;
+
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -335,7 +349,35 @@ function BoardPage() {
                 </button>
               ))}
             </div>
+
+            {state.sosContacts.length > 0 && (
+              <div className="mt-4 rounded-2xl bg-muted/50 p-3 ring-1 ring-border">
+                <h3 className="mb-2 text-sm font-semibold">Call someone</h3>
+                <div className="flex flex-col gap-2">
+                  {state.sosContacts.map((ct) => (
+                    <a
+                      key={ct.id}
+                      href={`tel:${ct.phone.replace(/[^\d+]/g, "")}`}
+                      onClick={() => speak(`Calling ${ct.name}`, voice)}
+                      className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border hover:bg-accent"
+                    >
+                      <span>
+                        {ct.name}
+                        {ct.relation && (
+                          <span className="ml-2 text-xs text-muted-foreground">{ct.relation}</span>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-primary">
+                        <Phone className="h-4 w-4" /> {ct.phone}
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="mt-4 flex gap-2">
+
               <button
                 onClick={() => speak("I need help now. Please come to me.", voice)}
                 className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground hover:brightness-110"

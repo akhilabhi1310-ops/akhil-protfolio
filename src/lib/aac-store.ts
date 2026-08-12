@@ -57,6 +57,17 @@ export type AACState = {
   children: ChildProfile[];
   activeChildId: string;
   onboarded: boolean;
+  /** Emergency contacts shown on the SOS panel. */
+  sosContacts: SosContact[];
+  /** Incremented every time an offline pack is exported. */
+  offlinePackRevision: number;
+};
+
+export type SosContact = {
+  id: string;
+  name: string;
+  relation: string;
+  phone: string;
 };
 
 export const DEFAULT_CATEGORIES: Category[] = [
@@ -247,6 +258,8 @@ const initialState: AACState = {
   children: defaultChildren,
   activeChildId: defaultChildren[0].id,
   onboarded: false,
+  sosContacts: [],
+  offlinePackRevision: 0,
 };
 
 function load(): AACState {
@@ -260,6 +273,7 @@ function load(): AACState {
       a11y: { ...defaultA11y, ...(c.a11y ?? {}) },
       voice: c.voice ? { ...defaultTTS, ...c.voice } : null,
       templateId: c.templateId ?? null,
+      templateFolder: c.templateFolder ?? null,
     }));
     return {
       ...initialState,
@@ -269,6 +283,8 @@ function load(): AACState {
         children.find((c) => c.id === parsed.activeChildId)?.id ?? children[0]?.id ?? "child-1",
       background: { ...defaultBackground, ...(parsed.background ?? {}) },
       tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
+      sosContacts: parsed.sosContacts ?? [],
+      offlinePackRevision: parsed.offlinePackRevision ?? 0,
     };
   } catch {
     return initialState;
@@ -463,7 +479,15 @@ export function useAAC() {
       ...s,
       children: [
         ...s.children,
-        { id, name, emoji, a11y: { ...defaultA11y }, voice: null, templateId: null },
+        {
+          id,
+          name,
+          emoji,
+          a11y: { ...defaultA11y },
+          voice: null,
+          templateId: null,
+          templateFolder: null,
+        },
       ],
       activeChildId: id,
     }));
@@ -496,8 +520,47 @@ export function useAAC() {
   const setChildTemplate = useCallback((id: string, templateId: string | null) => {
     setState((s) => ({
       ...s,
-      children: s.children.map((c) => (c.id === id ? { ...c, templateId } : c)),
+      children: s.children.map((c) =>
+        c.id === id ? { ...c, templateId, templateFolder: templateId ? null : c.templateFolder } : c,
+      ),
     }));
+  }, []);
+
+  /** Assign a whole template folder to a child (all its templates merged). */
+  const setChildTemplateFolder = useCallback((id: string, templateFolder: string | null) => {
+    setState((s) => ({
+      ...s,
+      children: s.children.map((c) =>
+        c.id === id
+          ? { ...c, templateFolder, templateId: templateFolder ? null : c.templateId }
+          : c,
+      ),
+    }));
+  }, []);
+
+  const addSosContact = useCallback((name: string, relation: string, phone: string) => {
+    setState((s) => ({
+      ...s,
+      sosContacts: [...s.sosContacts, { id: `sos-${Date.now()}`, name, relation, phone }],
+    }));
+  }, []);
+
+  const updateSosContact = useCallback((id: string, patch: Partial<SosContact>) => {
+    setState((s) => ({
+      ...s,
+      sosContacts: s.sosContacts.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+    }));
+  }, []);
+
+  const deleteSosContact = useCallback((id: string) => {
+    setState((s) => ({ ...s, sosContacts: s.sosContacts.filter((c) => c.id !== id) }));
+  }, []);
+
+  /** Bump and return the next offline pack revision number. */
+  const nextPackRevision = useCallback(() => {
+    const next = getState().offlinePackRevision + 1;
+    setState((s) => ({ ...s, offlinePackRevision: next }));
+    return next;
   }, []);
 
   const deleteChild = useCallback((id: string) => {
@@ -627,6 +690,11 @@ export function useAAC() {
     setChildA11y,
     setChildVoice,
     setChildTemplate,
+    setChildTemplateFolder,
+    addSosContact,
+    updateSosContact,
+    deleteSosContact,
+    nextPackRevision,
     setActiveChild,
     importVocabularyPack,
     setOnboarded,
