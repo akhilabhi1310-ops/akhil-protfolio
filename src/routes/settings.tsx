@@ -55,6 +55,7 @@ import {
   download as saveFile,
   offlineHtml,
   packLabel,
+  PACK_FORMAT,
   readPackMeta,
   vocabularyPack,
 } from "@/lib/offline-pack";
@@ -1961,12 +1962,13 @@ function BackupTab() {
       }
       const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
+      const version = `v${meta.format}.${meta.revision}`;
       writeAudit(
         role ?? "unknown",
-        `Imported offline pack (${mode}) — ${parsed.cards.length} cards`,
+        `Imported offline pack ${version} (${mode}) — ${parsed.cards.length} cards`,
       );
       setPackMsg(
-        `Imported ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).`,
+        `Imported pack ${version}${meta.exportedAt ? ` from ${new Date(meta.exportedAt).toLocaleDateString()}` : ""} — ${parsed.categories?.length ?? 0} topics and ${parsed.cards.length} cards (${mode}).${meta.format > PACK_FORMAT ? " This pack is newer than this app; some settings may be ignored." : ""}`,
       );
     } catch (e) {
       setPackErr((e as Error).message);
