@@ -17,7 +17,7 @@ import { useAAC, type Card, type Category } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
 import { speak, stopSpeaking, type TTSSettings } from "@/lib/tts";
-import { BOARD_TEMPLATES } from "@/lib/templates";
+import { BOARD_TEMPLATES, mergeFolder } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/")({
@@ -71,7 +71,9 @@ function BoardPage() {
   const [sos, setSos] = useState(false);
 
   // A child can have a template — or a whole template folder — assigned to them.
-  const assigned = useMemo(() => {
+  const assigned = useMemo<
+    { categories: Category[]; cards: Card[]; quickPhrases: QuickPhrase[] } | undefined
+  >(() => {
     if (child?.templateFolder) {
       const merged = mergeFolder(child.templateFolder);
       return merged.categories.length ? merged : undefined;
