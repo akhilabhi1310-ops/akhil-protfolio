@@ -70,13 +70,24 @@ function BoardPage() {
   const voice: TTSSettings = child?.voice ?? state.tts;
   const [sos, setSos] = useState(false);
 
-  // A child can have a board template assigned to them; otherwise the shared board.
-  const assigned = child?.templateId
-    ? BOARD_TEMPLATES.find((t) => t.id === child.templateId)
-    : undefined;
+  // A child can have a template — or a whole template folder — assigned to them.
+  const assigned = useMemo(() => {
+    if (child?.templateFolder) {
+      const merged = mergeFolder(child.templateFolder);
+      return merged.categories.length ? merged : undefined;
+    }
+    if (child?.templateId) {
+      const t = BOARD_TEMPLATES.find((x) => x.id === child.templateId);
+      return t
+        ? { categories: t.categories, cards: t.cards, quickPhrases: t.quickPhrases }
+        : undefined;
+    }
+    return undefined;
+  }, [child?.templateFolder, child?.templateId]);
   const categories = assigned ? assigned.categories : state.categories;
   const allCards = assigned ? assigned.cards : state.cards;
   const quickPhrases = assigned ? assigned.quickPhrases : state.quickPhrases;
+
 
   useEffect(() => {
     if (typeof document === "undefined") return;
