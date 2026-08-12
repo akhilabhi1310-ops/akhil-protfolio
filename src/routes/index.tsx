@@ -13,7 +13,7 @@ import {
   Eye,
   ChevronDown,
 } from "lucide-react";
-import { useAAC, type Card, type Category } from "@/lib/aac-store";
+import { useAAC, type Card, type Category, type QuickPhrase } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
 import { speak, stopSpeaking, type TTSSettings } from "@/lib/tts";
