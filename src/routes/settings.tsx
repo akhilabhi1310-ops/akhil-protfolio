@@ -49,8 +49,14 @@ import {
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
 import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
-import { BOARD_TEMPLATES } from "@/lib/templates";
-import { download as saveFile, offlineHtml, vocabularyPack } from "@/lib/offline-pack";
+import { BOARD_TEMPLATES, TEMPLATE_FOLDERS, templatesInFolder } from "@/lib/templates";
+import {
+  download as saveFile,
+  offlineHtml,
+  packLabel,
+  readPackMeta,
+  vocabularyPack,
+} from "@/lib/offline-pack";
 import { Search } from "lucide-react";
 import {
   can,
@@ -424,6 +430,7 @@ function ChildrenTab() {
     setChildA11y,
     setChildVoice,
     setChildTemplate,
+    setChildTemplateFolder,
     setActiveChild,
   } = useAAC();
   const { role } = useAuth();
@@ -556,31 +563,165 @@ function ChildrenTab() {
             <p className="mt-1 text-xs text-muted-foreground">
               Assign a ready-made template so this child sees their own board when they are active.
             </p>
-            <select
-              value={child.templateId ?? ""}
-              onChange={(e) => {
-                const id = e.target.value || null;
-                setChildTemplate(child.id, id);
-                writeAudit(
-                  role ?? "unknown",
-                  id
-                    ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
-                    : `Reset ${child.name} to the shared board`,
-                );
-              }}
-              className="mt-3 w-full rounded-xl border border-input bg-background px-3 py-2 sm:max-w-md"
-            >
-              <option value="">Shared board (everything in Topics)</option>
-              {BOARD_TEMPLATES.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.emoji} {t.name} — {t.cards.length} cards
-                </option>
-              ))}
-            </select>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">Whole folder</label>
+                <select
+                  value={child.templateFolder ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value || null;
+                    setChildTemplateFolder(child.id, id);
+                    writeAudit(
+                      role ?? "unknown",
+                      id
+                        ? `Assigned folder "${TEMPLATE_FOLDERS.find((f) => f.id === id)?.name}" to ${child.name}`
+                        : `Cleared folder assignment for ${child.name}`,
+                    );
+                  }}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2"
+                >
+                  <option value="">No folder</option>
+                  {TEMPLATE_FOLDERS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.emoji} {f.name} — {templatesInFolder(f.id).length} boards
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block text-sm font-medium">Single template</label>
+                <select
+                  value={child.templateId ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value || null;
+                    setChildTemplate(child.id, id);
+                    writeAudit(
+                      role ?? "unknown",
+                      id
+                        ? `Assigned template "${BOARD_TEMPLATES.find((t) => t.id === id)?.name}" to ${child.name}`
+                        : `Reset ${child.name} to the shared board`,
+                    );
+                  }}
+                  className="w-full rounded-xl border border-input bg-background px-3 py-2"
+                >
+                  <option value="">Shared board (everything in Topics)</option>
+                  {TEMPLATE_FOLDERS.map((f) => (
+                    <optgroup key={f.id} label={`${f.emoji} ${f.name}`}>
+                      {templatesInFolder(f.id).map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.emoji} {t.name} — {t.cards.length} cards
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {child.templateFolder
+                ? `Using every board in ${TEMPLATE_FOLDERS.find((f) => f.id === child.templateFolder)?.name}, merged together.`
+                : child.templateId
+                  ? "Using one template board."
+                  : "Using the shared board."}
+            </p>
           </div>
         </Panel>
       ))}
+
+      <SosContactsPanel />
     </div>
+  );
+}
+
+/* --------------------------------------------------- Emergency SOS contacts */
+
+function SosContactsPanel() {
+  const { state, addSosContact, updateSosContact, deleteSosContact } = useAAC();
+  const { role } = useAuth();
+  const [name, setName] = useState("");
+  const [relation, setRelation] = useState("");
+  const [phone, setPhone] = useState("");
+
+  return (
+    <Panel title="Emergency SOS contacts">
+      <p className="mb-4 text-sm text-muted-foreground">
+        These people appear on the child's SOS panel as one-tap call buttons. Numbers stay on this
+        device and are never shared.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Name"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <input
+          value={relation}
+          onChange={(e) => setRelation(e.target.value)}
+          placeholder="Relation (mum, school nurse)"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <input
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          placeholder="Phone number"
+          inputMode="tel"
+          className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
+        />
+        <button
+          onClick={() => {
+            if (!name.trim() || !phone.trim()) return;
+            addSosContact(name.trim(), relation.trim(), phone.trim());
+            writeAudit(role ?? "unknown", `Added SOS contact "${name.trim()}"`);
+            setName("");
+            setRelation("");
+            setPhone("");
+          }}
+          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+        >
+          <Plus className="h-4 w-4" /> Add contact
+        </button>
+      </div>
+
+      <div className="mt-4 space-y-2">
+        {state.sosContacts.length === 0 && (
+          <p className="text-sm text-muted-foreground">No emergency contacts yet.</p>
+        )}
+        {state.sosContacts.map((ct) => (
+          <div
+            key={ct.id}
+            className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
+          >
+            <input
+              value={ct.name}
+              onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
+            />
+            <input
+              value={ct.relation}
+              onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+            <input
+              value={ct.phone}
+              onChange={(e) => updateSosContact(ct.id, { phone: e.target.value })}
+              inputMode="tel"
+              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+            />
+            <button
+              onClick={() => {
+                deleteSosContact(ct.id);
+                writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
+              }}
+              aria-label={`Remove ${ct.name}`}
+              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </div>
+        ))}
+      </div>
+    </Panel>
   );
 }
 
