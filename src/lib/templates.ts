@@ -1,7 +1,28 @@
 import type { Card, Category } from "./aac-store";
 
+export type TemplateFolder = {
+  id: string;
+  name: string;
+  emoji: string;
+  blurb: string;
+};
+
+/** Folders group templates so a whole set can be assigned to a child at once. */
+export const TEMPLATE_FOLDERS: TemplateFolder[] = [
+  {
+    id: "everyday",
+    name: "Everyday life",
+    emoji: "🏠",
+    blurb: "Core words, home routine and mealtimes.",
+  },
+  { id: "learning", name: "Learning", emoji: "🏫", blurb: "School, subjects and playtime." },
+  { id: "health", name: "Health", emoji: "🩺", blurb: "Clinic visits, body parts and pain words." },
+];
+
 export type BoardTemplate = {
   id: string;
+  /** TemplateFolder id this template belongs to. */
+  folder: string;
   name: string;
   blurb: string;
   emoji: string;
@@ -28,6 +49,7 @@ const c = (id: string, label: string, emoji: string, categoryId: string): Card =
 export const BOARD_TEMPLATES: BoardTemplate[] = [
   {
     id: "starter-core",
+    folder: "everyday",
     name: "Starter core words",
     emoji: "🌱",
     blurb: "12 high-frequency core words — the calmest first board for a new communicator.",
@@ -57,6 +79,7 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
   },
   {
     id: "mealtime",
+    folder: "everyday",
     name: "Mealtime board",
     emoji: "🍽️",
     blurb: "Food, drink and table talk for breakfast, lunch and dinner routines.",
@@ -86,6 +109,7 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
   },
   {
     id: "school-day",
+    folder: "learning",
     name: "School day",
     emoji: "🏫",
     blurb: "Classroom needs, subjects and playtime for school hours.",
@@ -119,6 +143,7 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
   },
   {
     id: "medical",
+    folder: "health",
     name: "Clinic & health visit",
     emoji: "🩺",
     blurb: "Body parts, pain words and clinic vocabulary for appointments.",
@@ -148,6 +173,7 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
   },
   {
     id: "home-routine",
+    folder: "everyday",
     name: "Home routine",
     emoji: "🏠",
     blurb: "Morning to bedtime routine cards with everyday needs.",
@@ -177,3 +203,22 @@ export const BOARD_TEMPLATES: BoardTemplate[] = [
     ],
   },
 ];
+
+export function templatesInFolder(folderId: string): BoardTemplate[] {
+  return BOARD_TEMPLATES.filter((t) => t.folder === folderId);
+}
+
+/** Merge every template in a folder into one combined board. */
+export function mergeFolder(folderId: string) {
+  const list = templatesInFolder(folderId);
+  const categories: Category[] = [];
+  const cards: Card[] = [];
+  const quickPhrases: { id: string; label: string; emoji: string }[] = [];
+  for (const t of list) {
+    for (const c of t.categories) if (!categories.some((x) => x.id === c.id)) categories.push(c);
+    for (const c of t.cards) if (!cards.some((x) => x.id === c.id)) cards.push(c);
+    for (const q of t.quickPhrases)
+      if (!quickPhrases.some((x) => x.id === q.id)) quickPhrases.push(q);
+  }
+  return { categories, cards, quickPhrases };
+}
