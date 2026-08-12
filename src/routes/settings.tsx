@@ -1946,7 +1946,7 @@ function Stat({ label, value }: { label: string; value: number | string }) {
 /* ------------------------------------------------------------------ Backup */
 
 function BackupTab() {
-  const { state, exportData, importData, importVocabularyPack } = useAAC();
+  const { state, exportData, importData, importVocabularyPack, nextPackRevision } = useAAC();
   const packRef = useRef<HTMLInputElement>(null);
   const [packMsg, setPackMsg] = useState<string | null>(null);
   const [packErr, setPackErr] = useState<string | null>(null);
@@ -1959,6 +1959,7 @@ function BackupTab() {
       if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
         throw new Error("That file is not a TalkTiles offline vocabulary pack.");
       }
+      const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
       writeAudit(
         role ?? "unknown",
