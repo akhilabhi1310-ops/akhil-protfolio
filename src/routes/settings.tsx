@@ -68,16 +68,19 @@ import {
   type Permission,
   type Role,
 } from "@/lib/rbac";
+import { buildVoicePack, parseVoicePack } from "@/lib/voice-pack";
+import { decodeBoard, shareUrl, type SharedBoard } from "@/lib/share-link";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Parent Dashboard — TalkTiles" },
+      { title: "Parent Dashboard — VoiceBridge" },
       {
         name: "description",
         content:
-          "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
+          "Manage topics, cards, voice, backgrounds, access and safety settings for VoiceBridge.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -229,7 +232,7 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
               <ArrowLeft className="h-4 w-4" /> Board
             </button>
             <div className="hidden sm:block">
-              <div className="text-sm font-bold leading-tight">TalkTiles Dashboard</div>
+              <div className="text-sm font-bold leading-tight">VoiceBridge Dashboard</div>
               <div className="text-xs text-muted-foreground">
                 {auth.user?.name ?? "Guest"} · {role ? ROLE_LABEL[role] : "No role"}
               </div>
@@ -631,6 +634,8 @@ function ChildrenTab() {
       ))}
 
       <SosContactsPanel />
+      <SosCheckInPanel />
+
     </div>
   );
 }
@@ -638,7 +643,7 @@ function ChildrenTab() {
 /* --------------------------------------------------- Emergency SOS contacts */
 
 function SosContactsPanel() {
-  const { state, addSosContact, updateSosContact, deleteSosContact } = useAAC();
+  const { state, addSosContact, updateSosContact, deleteSosContact, verifySosContact } = useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("");
@@ -689,43 +694,191 @@ function SosContactsPanel() {
         {state.sosContacts.length === 0 && (
           <p className="text-sm text-muted-foreground">No emergency contacts yet.</p>
         )}
-        {state.sosContacts.map((ct) => (
-          <div
-            key={ct.id}
-            className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
-          >
-            <input
-              value={ct.name}
-              onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
-            />
-            <input
-              value={ct.relation}
-              onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
-            />
-            <input
-              value={ct.phone}
-              onChange={(e) => updateSosContact(ct.id, { phone: e.target.value })}
-              inputMode="tel"
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
-            />
-            <button
-              onClick={() => {
-                deleteSosContact(ct.id);
-                writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
-              }}
-              aria-label={`Remove ${ct.name}`}
-              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+        {state.sosContacts.map((ct) => {
+          const digits = ct.phone.replace(/[^\d+]/g, "");
+          const valid = digits.replace(/\D/g, "").length >= 7;
+          return (
+            <div
+              key={ct.id}
+              className="rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
             >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={ct.name}
+                  onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
+                />
+                <input
+                  value={ct.relation}
+                  onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+                />
+                <input
+                  value={ct.phone}
+                  onChange={(e) => {
+                    updateSosContact(ct.id, { phone: e.target.value });
+                    if (ct.verifiedAt) verifySosContact(ct.id, false);
+                  }}
+                  inputMode="tel"
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+                />
+                <button
+                  onClick={() => {
+                    deleteSosContact(ct.id);
+                    writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
+                  }}
+                  aria-label={`Remove ${ct.name}`}
+                  className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Verification */}
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold",
+                    ct.verifiedAt
+                      ? "bg-primary/10 text-primary"
+                      : "bg-amber-500/15 text-amber-700",
+                  )}
+                >
+                  {ct.verifiedAt ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" /> Verified{" "}
+                      {new Date(ct.verifiedAt).toLocaleDateString()}
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" /> Not verified yet
+                    </>
+                  )}
+                </span>
+                {!valid && (
+                  <span className="text-destructive">
+                    This number looks too short to dial.
+                  </span>
+                )}
+                <a
+                  href={`tel:${digits}`}
+                  className="rounded-lg bg-secondary px-3 py-1.5 font-medium hover:bg-accent"
+                >
+                  Test call {digits || "—"}
+                </a>
+                <button
+                  onClick={() => {
+                    const next = !ct.verifiedAt;
+                    if (next && !valid && !confirm("This number looks incomplete. Verify anyway?"))
+                      return;
+                    verifySosContact(ct.id, next);
+                    writeAudit(
+                      role ?? "unknown",
+                      `${next ? "Verified" : "Un-verified"} SOS contact "${ct.name}"`,
+                    );
+                  }}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 font-medium",
+                    ct.verifiedAt
+                      ? "bg-secondary hover:bg-accent"
+                      : "bg-primary text-primary-foreground hover:brightness-110",
+                  )}
+                >
+                  {ct.verifiedAt ? "Mark unverified" : "I reached them — verify"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </Panel>
   );
 }
+
+/* ---------------------------------------------------- Scheduled SOS check-in */
+
+const CHECK_INTERVALS = [15, 30, 60, 120, 240];
+
+function SosCheckInPanel() {
+  const { state, setSosCheckIn, answerCheckIn } = useAAC();
+  const { role } = useAuth();
+  const ci = state.sosCheckIn;
+  const due = ci.enabled && ci.lastCheckAt !== null && Date.now() - ci.lastCheckAt > ci.intervalMin * 60000;
+
+  return (
+    <Panel title="Scheduled SOS check-in">
+      <p className="mb-4 text-sm text-muted-foreground">
+        The board gently asks the child “are you ok?” on a timer. If nobody answers, it shows a
+        one-tap call button for the contact below. Everything runs on this device — no messages are
+        sent anywhere.
+      </p>
+      <ToggleRow
+        label="Ask for a check-in on a timer"
+        checked={ci.enabled}
+        onChange={(v) => {
+          setSosCheckIn({ enabled: v, lastCheckAt: v ? Date.now() : ci.lastCheckAt });
+          writeAudit(role ?? "unknown", `${v ? "Enabled" : "Disabled"} scheduled SOS check-in`);
+        }}
+      />
+      {ci.enabled && (
+        <div className="mt-4 space-y-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Ask every</label>
+            <div className="flex flex-wrap gap-2">
+              {CHECK_INTERVALS.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setSosCheckIn({ intervalMin: m })}
+                  className={cn(
+                    "rounded-xl px-3 py-2 text-sm font-medium",
+                    ci.intervalMin === m
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary hover:bg-accent",
+                  )}
+                >
+                  {m < 60 ? `${m} min` : `${m / 60} h`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Alert this contact if missed</label>
+            <select
+              value={ci.contactId ?? ""}
+              onChange={(e) => setSosCheckIn({ contactId: e.target.value || null })}
+              className="w-full max-w-sm rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">No contact — just show the SOS panel</option>
+              {state.sosContacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.relation ? `(${c.relation})` : ""} {c.verifiedAt ? "✓" : ""}
+                </option>
+              ))}
+            </select>
+            {state.sosContacts.length === 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">Add a contact above first.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className={cn("font-medium", due && "text-destructive")}>
+              {ci.lastCheckAt
+                ? `Last answered ${new Date(ci.lastCheckAt).toLocaleString()}`
+                : "No check-in answered yet."}
+              {due && " — overdue"}
+            </span>
+            <button
+              onClick={answerCheckIn}
+              className="rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+            >
+              Mark checked in now
+            </button>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 
 const TEST_SCRIPTS: { id: string; label: string; text: (name: string) => string }[] = [
   { id: "hello", label: "Greeting", text: (n) => `Hello, my name is ${n}. Nice to meet you.` },
@@ -770,12 +923,27 @@ function ChildVoicePanel({
   const script = TEST_SCRIPTS.find((t) => t.id === scriptId) ?? TEST_SCRIPTS[0];
   const testText = custom.trim() || script.text(child.name || "friend");
 
-  const playTest = () => {
+  const { state, addVoiceTest, deleteVoiceTest, clearVoiceTests } = useAAC();
+  const history = state.voiceTests.filter((t) => t.childId === child.id);
+
+  const playWith = (text: string, settings: TTSSettings) => {
     stopSpeaking();
     setSpeaking(true);
-    speak(testText, v);
-    window.setTimeout(() => setSpeaking(false), Math.min(12000, testText.length * 90));
+    speak(text, settings);
+    window.setTimeout(() => setSpeaking(false), Math.min(12000, text.length * 90));
   };
+
+  const playTest = () => {
+    playWith(testText, v);
+    addVoiceTest({
+      childId: child.id,
+      childName: child.name,
+      scriptLabel: custom.trim() ? "Custom line" : script.label,
+      text: testText,
+      settings: { ...v },
+    });
+  };
+
 
   return (
     <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
@@ -945,6 +1113,111 @@ function ChildVoicePanel({
               </button>
             </div>
           </div>
+
+          {/* Saved voice presets (from imported voice packs) */}
+          {state.voicePresets.length > 0 && (
+            <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+              <h5 className="font-medium">Use a saved voice preset</h5>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {state.voicePresets.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setDraft({ ...p.settings })}
+                    className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Loads the preset into the test above — nothing is saved until you press Save.
+              </p>
+            </div>
+          )}
+
+          {/* Voice test history */}
+          <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="flex items-center gap-2 font-medium">
+                <FileClock className="h-4 w-4" /> Voice test history
+              </h5>
+              {history.length > 0 && (
+                <button
+                  onClick={() => clearVoiceTests(child.id)}
+                  className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                >
+                  Clear history
+                </button>
+              )}
+            </div>
+            {history.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Play a test above and it will be saved here so you can replay it and compare
+                settings before saving.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {history.map((h) => {
+                  const same = JSON.stringify(h.settings) === JSON.stringify(draft);
+                  return (
+                    <li key={h.id} className="rounded-xl bg-muted/50 p-3 ring-1 ring-border">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{h.scriptLabel}</span>
+                        <span>{new Date(h.at).toLocaleString()}</span>
+                        <span className="rounded-full bg-secondary px-2 py-0.5">
+                          speed {h.settings.rate.toFixed(2)} · tone {h.settings.pitch.toFixed(2)}
+                          {h.settings.lang ? ` · ${h.settings.lang}` : ""}
+                        </span>
+                        {same && (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">
+                            same as current
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-sm italic">“{h.text}”</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <button
+                          onClick={() => playWith(h.text, h.settings)}
+                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+                        >
+                          Replay
+                        </button>
+                        <button
+                          onClick={() => {
+                            playWith(h.text, h.settings);
+                            window.setTimeout(
+                              () => playWith(h.text, draft),
+                              Math.min(12000, h.text.length * 90) + 600,
+                            );
+                          }}
+                          disabled={same}
+                          className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
+                        >
+                          Compare with current
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDraft({ ...h.settings });
+                            setCustom(h.text);
+                          }}
+                          className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                        >
+                          Load these settings
+                        </button>
+                        <button
+                          onClick={() => deleteVoiceTest(h.id)}
+                          className="rounded-lg bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/20"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
         </>
       )}
     </div>
@@ -954,8 +1227,43 @@ function ChildVoicePanel({
 /* -------------------------------------------------------- Board templates */
 
 function TemplatesTab() {
-  const { state, applyTemplate } = useAAC();
+  const { state, applyTemplate, importVocabularyPack } = useAAC();
   const { role } = useAuth();
+  const [linkMsg, setLinkMsg] = useState<string | null>(null);
+  const [linkInput, setLinkInput] = useState("");
+  const [incoming, setIncoming] = useState<SharedBoard | null>(null);
+
+  // A link opened directly (…/settings#board=…) offers its board straight away.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash.includes("board=")) return;
+    try {
+      setIncoming(decodeBoard(window.location.hash));
+    } catch {
+      setLinkMsg("That share link could not be read.");
+    }
+  }, []);
+
+  const copyLink = async (name: string, emoji: string, board: Omit<SharedBoard, "kind" | "v" | "name" | "emoji">) => {
+    const url = shareUrl({ name, emoji, ...board });
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkMsg(`Share link for “${name}” copied — it holds the whole board, nothing is uploaded.`);
+    } catch {
+      setLinkInput(url);
+      setLinkMsg("Copy the link from the box below.");
+    }
+    writeAudit(role ?? "unknown", `Created share link for board "${name}"`);
+  };
+
+  const applyShared = (board: SharedBoard, mode: "merge" | "replace") => {
+    importVocabularyPack(
+      { categories: board.categories, cards: board.cards, quickPhrases: board.quickPhrases },
+      mode,
+    );
+    writeAudit(role ?? "unknown", `${mode === "merge" ? "Added" : "Replaced board with"} shared board "${board.name}"`);
+    setLinkMsg(`“${board.name}” applied.`);
+    setIncoming(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -966,6 +1274,85 @@ function TemplatesTab() {
           {state.categories.length} topics / {state.cards.length} cards).
         </p>
       </Panel>
+
+      <Panel title="Share a board by link">
+        <p className="text-sm text-muted-foreground">
+          Share links carry the whole board inside the link itself — no account, no server, nothing
+          about your child is uploaded. Paste one from school or therapy to bring that board in.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={() =>
+              copyLink("My board", "🗂️", {
+                categories: state.categories,
+                cards: state.cards,
+                quickPhrases: state.quickPhrases,
+              })
+            }
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+          >
+            Copy link to my current board
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            value={linkInput}
+            onChange={(e) => setLinkInput(e.target.value)}
+            placeholder="Paste a VoiceBridge share link…"
+            className="min-w-60 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
+          />
+          <button
+            onClick={() => {
+              try {
+                setIncoming(decodeBoard(linkInput));
+                setLinkMsg(null);
+              } catch (e) {
+                setLinkMsg(e instanceof Error ? e.message : "That link could not be read.");
+              }
+            }}
+            disabled={!linkInput.trim()}
+            className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+          >
+            Open link
+          </button>
+        </div>
+        {linkMsg && <p className="mt-2 text-sm text-muted-foreground">{linkMsg}</p>}
+        {incoming && (
+          <div className="mt-4 rounded-2xl bg-muted/50 p-4 ring-1 ring-border">
+            <p className="font-medium">
+              {incoming.emoji} {incoming.name}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {incoming.categories.length} topics · {incoming.cards.length} cards ·{" "}
+              {incoming.quickPhrases.length} quick phrases
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={() => applyShared(incoming, "merge")}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                Add to board
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm(`Replace the whole board with "${incoming.name}"?`))
+                    applyShared(incoming, "replace");
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Replace board
+              </button>
+              <button
+                onClick={() => setIncoming(null)}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+      </Panel>
+
       {TEMPLATE_FOLDERS.map((folder) => (
         <div key={folder.id} className="space-y-3">
           <div className="flex items-center gap-2 px-1">
@@ -1018,7 +1405,20 @@ function TemplatesTab() {
               >
                 Replace board
               </button>
+              <button
+                onClick={() =>
+                  copyLink(tpl.name, tpl.emoji, {
+                    categories: tpl.categories,
+                    cards: tpl.cards,
+                    quickPhrases: tpl.quickPhrases,
+                  })
+                }
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Copy share link
+              </button>
             </div>
+
           </div>
             ))}
           </div>
@@ -1445,66 +1845,189 @@ function VoiceTab() {
   }, []);
 
   return (
-    <Panel>
-      <div className="max-w-xl space-y-6">
-        <div>
-          <label className="mb-2 block text-sm font-medium">Voice</label>
-          <select
-            value={state.tts.voiceURI ?? ""}
-            onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2"
+    <div className="space-y-6">
+      <Panel>
+        <div className="max-w-xl space-y-6">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Voice</label>
+            <select
+              value={state.tts.voiceURI ?? ""}
+              onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">Device default</option>
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-2 block text-sm font-medium">
+              Speed: {state.tts.rate.toFixed(2)}
+            </label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={state.tts.rate}
+              onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="mb-2 block text-sm font-medium">
+              Pitch: {state.tts.pitch.toFixed(2)}
+            </label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={state.tts.pitch}
+              onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <ToggleRow
+            label="Speak each card as it's tapped"
+            checked={state.autoSpeak}
+            onChange={setAutoSpeak}
+          />
+          <button
+            onClick={() => speak("Hello, I am your voice.", state.tts)}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
           >
-            <option value="">Device default</option>
-            {voices.map((v) => (
-              <option key={v.voiceURI} value={v.voiceURI}>
-                {v.name} ({v.lang})
-              </option>
-            ))}
-          </select>
+            <Volume2 className="h-4 w-4" /> Test voice
+          </button>
         </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium">
-            Speed: {state.tts.rate.toFixed(2)}
-          </label>
-          <input
-            type="range"
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            value={state.tts.rate}
-            onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
-            className="w-full"
-          />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium">
-            Pitch: {state.tts.pitch.toFixed(2)}
-          </label>
-          <input
-            type="range"
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            value={state.tts.pitch}
-            onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
-            className="w-full"
-          />
-        </div>
-        <ToggleRow
-          label="Speak each card as it's tapped"
-          checked={state.autoSpeak}
-          onChange={setAutoSpeak}
+      </Panel>
+      <VoicePacksPanel />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- Voice packs */
+
+function VoicePacksPanel() {
+  const { state, addVoicePreset, deleteVoicePreset, importVoicePresets } = useAAC();
+  const { role } = useAuth();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [name, setName] = useState("");
+
+  const doExport = () => {
+    const pack = buildVoicePack(state.voicePresets);
+    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `voicebridge-voice-pack.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    writeAudit(role ?? "unknown", `Exported voice pack (${state.voicePresets.length} presets)`);
+  };
+
+  const doImport = async (file: File) => {
+    try {
+      const presets = parseVoicePack(await file.text());
+      importVoicePresets(presets);
+      setMsg(`Imported ${presets.length} voice preset${presets.length === 1 ? "" : "s"}.`);
+      writeAudit(role ?? "unknown", `Imported voice pack (${presets.length} presets)`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not read that voice pack.");
+    }
+  };
+
+  return (
+    <Panel title="Voice packs">
+      <p className="text-sm text-muted-foreground">
+        Save the voice settings above as a named preset, share the file with school or therapy, and
+        import packs from others. Presets show up on every child’s voice test.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Preset name, e.g. Calm slow voice"
+          className="min-w-52 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
         />
         <button
-          onClick={() => speak("Hello, I am your voice.", state.tts)}
-          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          onClick={() => {
+            if (!name.trim()) return;
+            addVoicePreset(name.trim(), { ...state.tts });
+            writeAudit(role ?? "unknown", `Saved voice preset "${name.trim()}"`);
+            setName("");
+          }}
+          className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
         >
-          <Volume2 className="h-4 w-4" /> Test voice
+          <Plus className="mr-1 inline h-4 w-4" />
+          Save current voice
         </button>
+        <button
+          onClick={doExport}
+          disabled={state.voicePresets.length === 0}
+          className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+        >
+          <Download className="mr-1 inline h-4 w-4" />
+          Export pack
+        </button>
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+        >
+          <Upload className="mr-1 inline h-4 w-4" />
+          Import pack
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void doImport(f);
+            e.target.value = "";
+          }}
+        />
       </div>
+      {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
+      <ul className="mt-4 space-y-2">
+        {state.voicePresets.length === 0 && (
+          <li className="text-sm text-muted-foreground">No saved presets yet.</li>
+        )}
+        {state.voicePresets.map((p) => (
+          <li
+            key={p.id}
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-sm ring-1 ring-border"
+          >
+            <span className="font-medium">{p.name}</span>
+            <span className="text-xs text-muted-foreground">
+              speed {p.settings.rate.toFixed(2)} · tone {p.settings.pitch.toFixed(2)}
+              {p.settings.lang ? ` · ${p.settings.lang}` : ""}
+            </span>
+            <button
+              onClick={() => speak("Hello, I am your voice.", p.settings)}
+              className="ml-auto rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+            >
+              Play
+            </button>
+            <button
+              onClick={() => deleteVoicePreset(p.id)}
+              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+              aria-label={`Delete ${p.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
+
 
 /* -------------------------------------------------------------- Appearance */
 
@@ -1874,7 +2397,7 @@ function UsageTab() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `talktiles-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `voicebridge-progress-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1957,8 +2480,8 @@ function BackupTab() {
     setPackErr(null);
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
-        throw new Error("That file is not a TalkTiles offline vocabulary pack.");
+      if (parsed?.kind !== "voicebridge-offline-pack" || !Array.isArray(parsed.cards)) {
+        throw new Error("That file is not a VoiceBridge offline vocabulary pack.");
       }
       const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
@@ -1986,7 +2509,7 @@ function BackupTab() {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `talktiles-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `voicebridge-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2111,7 +2634,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `talktiles-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                `voicebridge-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
                 offlineHtml(state, rev),
                 "text/html",
               );
@@ -2125,7 +2648,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `talktiles-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                `voicebridge-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
                 JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
@@ -2297,14 +2820,14 @@ function AuditTab() {
         [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
       ),
     ].join("\n");
-    saveFile(`talktiles-audit-${stamp}.csv`, csv, "text/csv");
+    saveFile(`voicebridge-audit-${stamp}.csv`, csv, "text/csv");
   };
 
   const exportJson = () =>
     saveFile(
-      `talktiles-audit-${stamp}.json`,
+      `voicebridge-audit-${stamp}.json`,
       JSON.stringify(
-        { kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows },
+        { kind: "voicebridge-audit", exportedAt: new Date().toISOString(), entries: rows },
         null,
         2,
       ),
@@ -2511,7 +3034,7 @@ function AccountTab() {
         </p>
         <button
           onClick={() => {
-            if (confirm("Delete this account? You'll need to sign up again to use TalkTiles.")) {
+            if (confirm("Delete this account? You'll need to sign up again to use VoiceBridge.")) {
               deleteAccount();
               navigate({ to: "/auth" });
             }
@@ -2623,7 +3146,7 @@ function SecurityTab() {
           </p>
           <button
             onClick={() => {
-              if (confirm("Reset TalkTiles to defaults? This cannot be undone.")) resetAll();
+              if (confirm("Reset VoiceBridge to defaults? This cannot be undone.")) resetAll();
             }}
             className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
           >

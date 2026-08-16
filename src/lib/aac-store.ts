@@ -61,6 +61,12 @@ export type AACState = {
   sosContacts: SosContact[];
   /** Incremented every time an offline pack is exported. */
   offlinePackRevision: number;
+  /** Saved voice test runs so presets can be replayed and compared. */
+  voiceTests: VoiceTestEntry[];
+  /** Reusable named voice presets (importable as voice packs). */
+  voicePresets: VoicePreset[];
+  /** Scheduled "are you ok?" check-in for the child. */
+  sosCheckIn: SosCheckIn;
 };
 
 export type SosContact = {
@@ -68,7 +74,43 @@ export type SosContact = {
   name: string;
   relation: string;
   phone: string;
+  /** When the number was last confirmed reachable by a grown-up. */
+  verifiedAt?: number | null;
 };
+
+export type VoiceTestEntry = {
+  id: string;
+  at: number;
+  childId: string;
+  childName: string;
+  scriptLabel: string;
+  text: string;
+  settings: TTSSettings;
+};
+
+export type VoicePreset = {
+  id: string;
+  name: string;
+  settings: TTSSettings;
+};
+
+export type SosCheckIn = {
+  enabled: boolean;
+  /** Minutes between check-in prompts. */
+  intervalMin: number;
+  /** Last time the child (or grown-up) answered a check-in. */
+  lastCheckAt: number | null;
+  /** Contact alerted if a check-in is missed. */
+  contactId: string | null;
+};
+
+export const defaultCheckIn: SosCheckIn = {
+  enabled: false,
+  intervalMin: 30,
+  lastCheckAt: null,
+  contactId: null,
+};
+
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "needs", name: "Needs", emoji: "🙋", tone: "needs" },
@@ -260,6 +302,9 @@ const initialState: AACState = {
   onboarded: false,
   sosContacts: [],
   offlinePackRevision: 0,
+  voiceTests: [],
+  voicePresets: [],
+  sosCheckIn: defaultCheckIn,
 };
 
 function load(): AACState {
@@ -285,7 +330,11 @@ function load(): AACState {
       tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
       sosContacts: parsed.sosContacts ?? [],
       offlinePackRevision: parsed.offlinePackRevision ?? 0,
+      voiceTests: parsed.voiceTests ?? [],
+      voicePresets: parsed.voicePresets ?? [],
+      sosCheckIn: { ...defaultCheckIn, ...(parsed.sosCheckIn ?? {}) },
     };
+
   } catch {
     return initialState;
   }
@@ -303,8 +352,11 @@ function save(state: AACState) {
 // Simple pub/sub so multiple components share the same state.
 const listeners = new Set<() => void>();
 let current: AACState | null = null;
+// Stays false until the first client mount so SSR and hydration render the same tree.
+let hydrated = false;
 
 function getState(): AACState {
+  if (!hydrated) return initialState;
   if (current === null) current = load();
   return current;
 }
@@ -335,6 +387,7 @@ export function useAAC() {
   const [, force] = useState(0);
   useEffect(() => {
     // Hydrate from localStorage on client mount
+    hydrated = true;
     current = load();
     force((n) => n + 1);
     const l = () => force((n) => n + 1);
@@ -343,6 +396,8 @@ export function useAAC() {
       listeners.delete(l);
     };
   }, []);
+
+
 
   const state = getState();
 
@@ -556,6 +611,80 @@ export function useAAC() {
     setState((s) => ({ ...s, sosContacts: s.sosContacts.filter((c) => c.id !== id) }));
   }, []);
 
+  /** Mark a contact's number as confirmed reachable (or clear the confirmation). */
+  const verifySosContact = useCallback((id: string, verified: boolean) => {
+    setState((s) => ({
+      ...s,
+      sosContacts: s.sosContacts.map((c) =>
+        c.id === id ? { ...c, verifiedAt: verified ? Date.now() : null } : c,
+      ),
+    }));
+  }, []);
+
+  const setSosCheckIn = useCallback((patch: Partial<SosCheckIn>) => {
+    setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, ...patch } }));
+  }, []);
+
+  /** Record that a check-in was answered right now. */
+  const answerCheckIn = useCallback(() => {
+    setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, lastCheckAt: Date.now() } }));
+  }, []);
+
+  /** Save a voice test run so it can be replayed and compared later. */
+  const addVoiceTest = useCallback((entry: Omit<VoiceTestEntry, "id" | "at">) => {
+    setState((s) => ({
+      ...s,
+      voiceTests: [
+        { ...entry, id: `vt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, at: Date.now() },
+        ...s.voiceTests,
+      ].slice(0, 40),
+    }));
+  }, []);
+
+  const deleteVoiceTest = useCallback((id: string) => {
+    setState((s) => ({ ...s, voiceTests: s.voiceTests.filter((t) => t.id !== id) }));
+  }, []);
+
+  const clearVoiceTests = useCallback(
+    (childId?: string) =>
+      setState((s) => ({
+        ...s,
+        voiceTests: childId ? s.voiceTests.filter((t) => t.childId !== childId) : [],
+      })),
+    [],
+  );
+
+  const addVoicePreset = useCallback((name: string, settings: TTSSettings) => {
+    setState((s) => ({
+      ...s,
+      voicePresets: [...s.voicePresets, { id: `vp-${Date.now()}`, name, settings }],
+    }));
+  }, []);
+
+  const deleteVoicePreset = useCallback((id: string) => {
+    setState((s) => ({ ...s, voicePresets: s.voicePresets.filter((p) => p.id !== id) }));
+  }, []);
+
+  /** Import named voice presets from a voice pack file. Returns how many were added. */
+  const importVoicePresets = useCallback((presets: { name: string; settings: TTSSettings }[]) => {
+    let added = 0;
+    setState((s) => {
+      const names = new Set(s.voicePresets.map((p) => p.name.toLowerCase()));
+      const fresh = presets
+        .filter((p) => p.name && !names.has(p.name.toLowerCase()))
+        .map((p, i) => ({
+          id: `vp-${Date.now()}-${i}`,
+          name: p.name,
+          settings: { ...defaultTTS, ...p.settings },
+        }));
+      added = fresh.length;
+      return { ...s, voicePresets: [...s.voicePresets, ...fresh] };
+    });
+    return added;
+  }, []);
+
+
+
   /** Bump and return the next offline pack revision number. */
   const nextPackRevision = useCallback(() => {
     const next = getState().offlinePackRevision + 1;
@@ -694,7 +823,17 @@ export function useAAC() {
     addSosContact,
     updateSosContact,
     deleteSosContact,
+    verifySosContact,
+    setSosCheckIn,
+    answerCheckIn,
+    addVoiceTest,
+    deleteVoiceTest,
+    clearVoiceTests,
+    addVoicePreset,
+    deleteVoicePreset,
+    importVoicePresets,
     nextPackRevision,
+
     setActiveChild,
     importVocabularyPack,
     setOnboarded,

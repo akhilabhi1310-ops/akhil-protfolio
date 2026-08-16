@@ -24,13 +24,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "TalkTiles — A gentle AAC board for non-verbal kids" },
+      { title: "VoiceBridge — A gentle AAC board for non-verbal kids" },
       {
         name: "description",
         content:
-          "TalkTiles is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
+          "VoiceBridge is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
       },
-      { property: "og:title", content: "TalkTiles — Voice for every child" },
+      { property: "og:title", content: "VoiceBridge — Voice for every child" },
       {
         property: "og:description",
         content:
@@ -398,6 +398,9 @@ function BoardPage() {
         </div>
       )}
 
+      <CheckInPrompt voice={voice} onOpenSos={() => setSos(true)} />
+
+
       {/* Footer bar */}
       <footer className="border-t border-border bg-card/80">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
@@ -453,7 +456,7 @@ function BoardPage() {
             )}
           </div>
           <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-            <Zap className="h-3.5 w-3.5" /> TalkTiles
+            <Zap className="h-3.5 w-3.5" /> VoiceBridge
           </div>
 
           <Link
@@ -580,7 +583,7 @@ function CardGrid({
 const ONBOARDING_STEPS = [
   {
     emoji: "👋",
-    title: "Welcome to TalkTiles",
+    title: "Welcome to VoiceBridge",
     body: "This board speaks for a child who doesn't use words yet. Everything stays on this device.",
   },
   {
@@ -696,4 +699,90 @@ export function toneStyle(tone: string): React.CSSProperties {
     backgroundColor: `var(--tone-${tone}-bg)`,
     color: `var(--tone-${tone}-fg)`,
   };
+}
+
+/* ------------------------------------------------- Scheduled SOS check-in */
+
+/**
+ * Gently asks the child "are you ok?" on the timer set in Settings.
+ * Everything is local: nothing is sent anywhere, it just shows a call button
+ * for the chosen contact when nobody answers.
+ */
+function CheckInPrompt({ voice, onOpenSos }: { voice: TTSSettings; onOpenSos: () => void }) {
+  const { state, answerCheckIn } = useAAC();
+  const ci = state.sosCheckIn;
+  const [due, setDue] = useState(false);
+
+  useEffect(() => {
+    if (!ci.enabled) {
+      setDue(false);
+      return;
+    }
+    const tick = () => {
+      const last = ci.lastCheckAt ?? Date.now();
+      setDue(Date.now() - last >= ci.intervalMin * 60000);
+    };
+    tick();
+    const t = window.setInterval(tick, 15000);
+    return () => window.clearInterval(t);
+  }, [ci.enabled, ci.intervalMin, ci.lastCheckAt]);
+
+  useEffect(() => {
+    if (due) speak("Are you ok? Tap I am ok, or ask for help.", voice);
+  }, [due, voice]);
+
+  if (!ci.enabled || !due) return null;
+  const contact = state.sosContacts.find((c) => c.id === ci.contactId) ?? null;
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Check in"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-foreground/50 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-sm rounded-3xl bg-card p-6 text-center shadow-2xl ring-1 ring-border">
+        <span className="text-5xl">👋</span>
+        <h2 className="mt-3 text-xl font-bold">Are you ok?</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Tap a button. Nobody is told unless you ask for help.
+        </p>
+        <div className="mt-5 flex flex-col gap-2">
+          <button
+            onClick={() => {
+              stopSpeaking();
+              speak("I am ok.", voice);
+              answerCheckIn();
+            }}
+            className="rounded-2xl bg-primary py-4 text-lg font-semibold text-primary-foreground hover:brightness-110"
+          >
+            👍 I am ok
+          </button>
+          {contact && (
+            <a
+              href={`tel:${contact.phone.replace(/[^\d+]/g, "")}`}
+              onClick={() => {
+                stopSpeaking();
+                answerCheckIn();
+              }}
+              className="flex items-center justify-center gap-2 rounded-2xl bg-secondary py-4 text-lg font-semibold hover:bg-accent"
+            >
+              <Phone className="h-5 w-5" /> Call {contact.name}
+            </a>
+          )}
+          <button
+            onClick={() => {
+              stopSpeaking();
+              answerCheckIn();
+              onOpenSos();
+            }}
+            style={toneStyle("emergency")}
+            className="rounded-2xl py-4 text-lg font-semibold hover:brightness-110"
+          >
+            🆘 I need help
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
