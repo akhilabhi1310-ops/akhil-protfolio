@@ -69,7 +69,7 @@ import {
   type Role,
 } from "@/lib/rbac";
 import { buildVoicePack, parseVoicePack } from "@/lib/voice-pack";
-import { buildShareLink, parseShareLink, type SharedBoard } from "@/lib/share-link";
+import { decodeBoard, shareUrl, type SharedBoard } from "@/lib/share-link";
 import { cn } from "@/lib/utils";
 
 
