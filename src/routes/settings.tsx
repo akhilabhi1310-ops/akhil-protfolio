@@ -1405,7 +1405,20 @@ function TemplatesTab() {
               >
                 Replace board
               </button>
+              <button
+                onClick={() =>
+                  copyLink(tpl.name, tpl.emoji, {
+                    categories: tpl.categories,
+                    cards: tpl.cards,
+                    quickPhrases: tpl.quickPhrases,
+                  })
+                }
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Copy share link
+              </button>
             </div>
+
           </div>
             ))}
           </div>
