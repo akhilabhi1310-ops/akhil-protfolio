@@ -352,8 +352,11 @@ function save(state: AACState) {
 // Simple pub/sub so multiple components share the same state.
 const listeners = new Set<() => void>();
 let current: AACState | null = null;
+// Stays false until the first client mount so SSR and hydration render the same tree.
+let hydrated = false;
 
 function getState(): AACState {
+  if (!hydrated) return initialState;
   if (current === null) current = load();
   return current;
 }
@@ -384,6 +387,7 @@ export function useAAC() {
   const [, force] = useState(0);
   useEffect(() => {
     // Hydrate from localStorage on client mount
+    hydrated = true;
     current = load();
     force((n) => n + 1);
     const l = () => force((n) => n + 1);
@@ -392,6 +396,8 @@ export function useAAC() {
       listeners.delete(l);
     };
   }, []);
+
+
 
   const state = getState();
 
