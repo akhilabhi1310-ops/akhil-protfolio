@@ -631,6 +631,8 @@ function ChildrenTab() {
       ))}
 
       <SosContactsPanel />
+      <SosCheckInPanel />
+
     </div>
   );
 }
