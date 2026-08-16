@@ -302,6 +302,9 @@ const initialState: AACState = {
   onboarded: false,
   sosContacts: [],
   offlinePackRevision: 0,
+  voiceTests: [],
+  voicePresets: [],
+  sosCheckIn: defaultCheckIn,
 };
 
 function load(): AACState {
@@ -327,7 +330,11 @@ function load(): AACState {
       tts: { ...defaultTTS, ...(parsed.tts ?? {}) },
       sosContacts: parsed.sosContacts ?? [],
       offlinePackRevision: parsed.offlinePackRevision ?? 0,
+      voiceTests: parsed.voiceTests ?? [],
+      voicePresets: parsed.voicePresets ?? [],
+      sosCheckIn: { ...defaultCheckIn, ...(parsed.sosCheckIn ?? {}) },
     };
+
   } catch {
     return initialState;
   }
