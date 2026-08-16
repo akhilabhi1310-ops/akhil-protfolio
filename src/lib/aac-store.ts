@@ -61,6 +61,12 @@ export type AACState = {
   sosContacts: SosContact[];
   /** Incremented every time an offline pack is exported. */
   offlinePackRevision: number;
+  /** Saved voice test runs so presets can be replayed and compared. */
+  voiceTests: VoiceTestEntry[];
+  /** Reusable named voice presets (importable as voice packs). */
+  voicePresets: VoicePreset[];
+  /** Scheduled "are you ok?" check-in for the child. */
+  sosCheckIn: SosCheckIn;
 };
 
 export type SosContact = {
@@ -68,7 +74,43 @@ export type SosContact = {
   name: string;
   relation: string;
   phone: string;
+  /** When the number was last confirmed reachable by a grown-up. */
+  verifiedAt?: number | null;
 };
+
+export type VoiceTestEntry = {
+  id: string;
+  at: number;
+  childId: string;
+  childName: string;
+  scriptLabel: string;
+  text: string;
+  settings: TTSSettings;
+};
+
+export type VoicePreset = {
+  id: string;
+  name: string;
+  settings: TTSSettings;
+};
+
+export type SosCheckIn = {
+  enabled: boolean;
+  /** Minutes between check-in prompts. */
+  intervalMin: number;
+  /** Last time the child (or grown-up) answered a check-in. */
+  lastCheckAt: number | null;
+  /** Contact alerted if a check-in is missed. */
+  contactId: string | null;
+};
+
+export const defaultCheckIn: SosCheckIn = {
+  enabled: false,
+  intervalMin: 30,
+  lastCheckAt: null,
+  contactId: null,
+};
+
 
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: "needs", name: "Needs", emoji: "🙋", tone: "needs" },
