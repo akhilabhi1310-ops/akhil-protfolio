@@ -689,43 +689,191 @@ function SosContactsPanel() {
         {state.sosContacts.length === 0 && (
           <p className="text-sm text-muted-foreground">No emergency contacts yet.</p>
         )}
-        {state.sosContacts.map((ct) => (
-          <div
-            key={ct.id}
-            className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
-          >
-            <input
-              value={ct.name}
-              onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
-            />
-            <input
-              value={ct.relation}
-              onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
-            />
-            <input
-              value={ct.phone}
-              onChange={(e) => updateSosContact(ct.id, { phone: e.target.value })}
-              inputMode="tel"
-              className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
-            />
-            <button
-              onClick={() => {
-                deleteSosContact(ct.id);
-                writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
-              }}
-              aria-label={`Remove ${ct.name}`}
-              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+        {state.sosContacts.map((ct) => {
+          const digits = ct.phone.replace(/[^\d+]/g, "");
+          const valid = digits.replace(/\D/g, "").length >= 7;
+          return (
+            <div
+              key={ct.id}
+              className="rounded-2xl bg-muted/40 p-3 ring-1 ring-border"
             >
-              <Trash2 className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  value={ct.name}
+                  onChange={(e) => updateSosContact(ct.id, { name: e.target.value })}
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm font-medium"
+                />
+                <input
+                  value={ct.relation}
+                  onChange={(e) => updateSosContact(ct.id, { relation: e.target.value })}
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+                />
+                <input
+                  value={ct.phone}
+                  onChange={(e) => {
+                    updateSosContact(ct.id, { phone: e.target.value });
+                    if (ct.verifiedAt) verifySosContact(ct.id, false);
+                  }}
+                  inputMode="tel"
+                  className="min-w-28 flex-1 rounded-lg border border-input bg-background px-3 py-1.5 text-sm"
+                />
+                <button
+                  onClick={() => {
+                    deleteSosContact(ct.id);
+                    writeAudit(role ?? "unknown", `Removed SOS contact "${ct.name}"`);
+                  }}
+                  aria-label={`Remove ${ct.name}`}
+                  className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Verification */}
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-semibold",
+                    ct.verifiedAt
+                      ? "bg-primary/10 text-primary"
+                      : "bg-amber-500/15 text-amber-700",
+                  )}
+                >
+                  {ct.verifiedAt ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" /> Verified{" "}
+                      {new Date(ct.verifiedAt).toLocaleDateString()}
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="h-3.5 w-3.5" /> Not verified yet
+                    </>
+                  )}
+                </span>
+                {!valid && (
+                  <span className="text-destructive">
+                    This number looks too short to dial.
+                  </span>
+                )}
+                <a
+                  href={`tel:${digits}`}
+                  className="rounded-lg bg-secondary px-3 py-1.5 font-medium hover:bg-accent"
+                >
+                  Test call {digits || "—"}
+                </a>
+                <button
+                  onClick={() => {
+                    const next = !ct.verifiedAt;
+                    if (next && !valid && !confirm("This number looks incomplete. Verify anyway?"))
+                      return;
+                    verifySosContact(ct.id, next);
+                    writeAudit(
+                      role ?? "unknown",
+                      `${next ? "Verified" : "Un-verified"} SOS contact "${ct.name}"`,
+                    );
+                  }}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 font-medium",
+                    ct.verifiedAt
+                      ? "bg-secondary hover:bg-accent"
+                      : "bg-primary text-primary-foreground hover:brightness-110",
+                  )}
+                >
+                  {ct.verifiedAt ? "Mark unverified" : "I reached them — verify"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
       </div>
     </Panel>
   );
 }
+
+/* ---------------------------------------------------- Scheduled SOS check-in */
+
+const CHECK_INTERVALS = [15, 30, 60, 120, 240];
+
+function SosCheckInPanel() {
+  const { state, setSosCheckIn, answerCheckIn } = useAAC();
+  const { role } = useAuth();
+  const ci = state.sosCheckIn;
+  const due = ci.enabled && ci.lastCheckAt !== null && Date.now() - ci.lastCheckAt > ci.intervalMin * 60000;
+
+  return (
+    <Panel title="Scheduled SOS check-in">
+      <p className="mb-4 text-sm text-muted-foreground">
+        The board gently asks the child “are you ok?” on a timer. If nobody answers, it shows a
+        one-tap call button for the contact below. Everything runs on this device — no messages are
+        sent anywhere.
+      </p>
+      <ToggleRow
+        label="Ask for a check-in on a timer"
+        checked={ci.enabled}
+        onChange={(v) => {
+          setSosCheckIn({ enabled: v, lastCheckAt: v ? Date.now() : ci.lastCheckAt });
+          writeAudit(role ?? "unknown", `${v ? "Enabled" : "Disabled"} scheduled SOS check-in`);
+        }}
+      />
+      {ci.enabled && (
+        <div className="mt-4 space-y-4">
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Ask every</label>
+            <div className="flex flex-wrap gap-2">
+              {CHECK_INTERVALS.map((m) => (
+                <button
+                  key={m}
+                  onClick={() => setSosCheckIn({ intervalMin: m })}
+                  className={cn(
+                    "rounded-xl px-3 py-2 text-sm font-medium",
+                    ci.intervalMin === m
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary hover:bg-accent",
+                  )}
+                >
+                  {m < 60 ? `${m} min` : `${m / 60} h`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <label className="mb-1.5 block text-sm font-medium">Alert this contact if missed</label>
+            <select
+              value={ci.contactId ?? ""}
+              onChange={(e) => setSosCheckIn({ contactId: e.target.value || null })}
+              className="w-full max-w-sm rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">No contact — just show the SOS panel</option>
+              {state.sosContacts.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} {c.relation ? `(${c.relation})` : ""} {c.verifiedAt ? "✓" : ""}
+                </option>
+              ))}
+            </select>
+            {state.sosContacts.length === 0 && (
+              <p className="mt-1 text-xs text-muted-foreground">Add a contact above first.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-sm">
+            <span className={cn("font-medium", due && "text-destructive")}>
+              {ci.lastCheckAt
+                ? `Last answered ${new Date(ci.lastCheckAt).toLocaleString()}`
+                : "No check-in answered yet."}
+              {due && " — overdue"}
+            </span>
+            <button
+              onClick={answerCheckIn}
+              className="rounded-xl bg-secondary px-4 py-2 font-medium hover:bg-accent"
+            >
+              Mark checked in now
+            </button>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 
 const TEST_SCRIPTS: { id: string; label: string; text: (name: string) => string }[] = [
   { id: "hello", label: "Greeting", text: (n) => `Hello, my name is ${n}. Nice to meet you.` },
