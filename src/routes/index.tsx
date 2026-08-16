@@ -398,6 +398,9 @@ function BoardPage() {
         </div>
       )}
 
+      <CheckInPrompt voice={voice} onOpenSos={() => setSos(true)} />
+
+
       {/* Footer bar */}
       <footer className="border-t border-border bg-card/80">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
