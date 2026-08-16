@@ -1227,8 +1227,43 @@ function ChildVoicePanel({
 /* -------------------------------------------------------- Board templates */
 
 function TemplatesTab() {
-  const { state, applyTemplate } = useAAC();
+  const { state, applyTemplate, importVocabularyPack } = useAAC();
   const { role } = useAuth();
+  const [linkMsg, setLinkMsg] = useState<string | null>(null);
+  const [linkInput, setLinkInput] = useState("");
+  const [incoming, setIncoming] = useState<SharedBoard | null>(null);
+
+  // A link opened directly (…/settings#board=…) offers its board straight away.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash.includes("board=")) return;
+    try {
+      setIncoming(decodeBoard(window.location.hash));
+    } catch {
+      setLinkMsg("That share link could not be read.");
+    }
+  }, []);
+
+  const copyLink = async (name: string, emoji: string, board: Omit<SharedBoard, "kind" | "v" | "name" | "emoji">) => {
+    const url = shareUrl({ name, emoji, ...board });
+    try {
+      await navigator.clipboard.writeText(url);
+      setLinkMsg(`Share link for “${name}” copied — it holds the whole board, nothing is uploaded.`);
+    } catch {
+      setLinkInput(url);
+      setLinkMsg("Copy the link from the box below.");
+    }
+    writeAudit(role ?? "unknown", `Created share link for board "${name}"`);
+  };
+
+  const applyShared = (board: SharedBoard, mode: "merge" | "replace") => {
+    importVocabularyPack(
+      { categories: board.categories, cards: board.cards, quickPhrases: board.quickPhrases },
+      mode,
+    );
+    writeAudit(role ?? "unknown", `${mode === "merge" ? "Added" : "Replaced board with"} shared board "${board.name}"`);
+    setLinkMsg(`“${board.name}” applied.`);
+    setIncoming(null);
+  };
 
   return (
     <div className="space-y-6">
@@ -1239,6 +1274,85 @@ function TemplatesTab() {
           {state.categories.length} topics / {state.cards.length} cards).
         </p>
       </Panel>
+
+      <Panel title="Share a board by link">
+        <p className="text-sm text-muted-foreground">
+          Share links carry the whole board inside the link itself — no account, no server, nothing
+          about your child is uploaded. Paste one from school or therapy to bring that board in.
+        </p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={() =>
+              copyLink("My board", "🗂️", {
+                categories: state.categories,
+                cards: state.cards,
+                quickPhrases: state.quickPhrases,
+              })
+            }
+            className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+          >
+            Copy link to my current board
+          </button>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <input
+            value={linkInput}
+            onChange={(e) => setLinkInput(e.target.value)}
+            placeholder="Paste a VoiceBridge share link…"
+            className="min-w-60 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
+          />
+          <button
+            onClick={() => {
+              try {
+                setIncoming(decodeBoard(linkInput));
+                setLinkMsg(null);
+              } catch (e) {
+                setLinkMsg(e instanceof Error ? e.message : "That link could not be read.");
+              }
+            }}
+            disabled={!linkInput.trim()}
+            className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+          >
+            Open link
+          </button>
+        </div>
+        {linkMsg && <p className="mt-2 text-sm text-muted-foreground">{linkMsg}</p>}
+        {incoming && (
+          <div className="mt-4 rounded-2xl bg-muted/50 p-4 ring-1 ring-border">
+            <p className="font-medium">
+              {incoming.emoji} {incoming.name}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {incoming.categories.length} topics · {incoming.cards.length} cards ·{" "}
+              {incoming.quickPhrases.length} quick phrases
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                onClick={() => applyShared(incoming, "merge")}
+                className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+              >
+                Add to board
+              </button>
+              <button
+                onClick={() => {
+                  if (confirm(`Replace the whole board with "${incoming.name}"?`))
+                    applyShared(incoming, "replace");
+                }}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Replace board
+              </button>
+              <button
+                onClick={() => setIncoming(null)}
+                className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+        )}
+      </Panel>
+
       {TEMPLATE_FOLDERS.map((folder) => (
         <div key={folder.id} className="space-y-3">
           <div className="flex items-center gap-2 px-1">
