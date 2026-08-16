@@ -611,6 +611,80 @@ export function useAAC() {
     setState((s) => ({ ...s, sosContacts: s.sosContacts.filter((c) => c.id !== id) }));
   }, []);
 
+  /** Mark a contact's number as confirmed reachable (or clear the confirmation). */
+  const verifySosContact = useCallback((id: string, verified: boolean) => {
+    setState((s) => ({
+      ...s,
+      sosContacts: s.sosContacts.map((c) =>
+        c.id === id ? { ...c, verifiedAt: verified ? Date.now() : null } : c,
+      ),
+    }));
+  }, []);
+
+  const setSosCheckIn = useCallback((patch: Partial<SosCheckIn>) => {
+    setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, ...patch } }));
+  }, []);
+
+  /** Record that a check-in was answered right now. */
+  const answerCheckIn = useCallback(() => {
+    setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, lastCheckAt: Date.now() } }));
+  }, []);
+
+  /** Save a voice test run so it can be replayed and compared later. */
+  const addVoiceTest = useCallback((entry: Omit<VoiceTestEntry, "id" | "at">) => {
+    setState((s) => ({
+      ...s,
+      voiceTests: [
+        { ...entry, id: `vt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, at: Date.now() },
+        ...s.voiceTests,
+      ].slice(0, 40),
+    }));
+  }, []);
+
+  const deleteVoiceTest = useCallback((id: string) => {
+    setState((s) => ({ ...s, voiceTests: s.voiceTests.filter((t) => t.id !== id) }));
+  }, []);
+
+  const clearVoiceTests = useCallback(
+    (childId?: string) =>
+      setState((s) => ({
+        ...s,
+        voiceTests: childId ? s.voiceTests.filter((t) => t.childId !== childId) : [],
+      })),
+    [],
+  );
+
+  const addVoicePreset = useCallback((name: string, settings: TTSSettings) => {
+    setState((s) => ({
+      ...s,
+      voicePresets: [...s.voicePresets, { id: `vp-${Date.now()}`, name, settings }],
+    }));
+  }, []);
+
+  const deleteVoicePreset = useCallback((id: string) => {
+    setState((s) => ({ ...s, voicePresets: s.voicePresets.filter((p) => p.id !== id) }));
+  }, []);
+
+  /** Import named voice presets from a voice pack file. Returns how many were added. */
+  const importVoicePresets = useCallback((presets: { name: string; settings: TTSSettings }[]) => {
+    let added = 0;
+    setState((s) => {
+      const names = new Set(s.voicePresets.map((p) => p.name.toLowerCase()));
+      const fresh = presets
+        .filter((p) => p.name && !names.has(p.name.toLowerCase()))
+        .map((p, i) => ({
+          id: `vp-${Date.now()}-${i}`,
+          name: p.name,
+          settings: { ...defaultTTS, ...p.settings },
+        }));
+      added = fresh.length;
+      return { ...s, voicePresets: [...s.voicePresets, ...fresh] };
+    });
+    return added;
+  }, []);
+
+
+
   /** Bump and return the next offline pack revision number. */
   const nextPackRevision = useCallback(() => {
     const next = getState().offlinePackRevision + 1;
