@@ -68,7 +68,10 @@ import {
   type Permission,
   type Role,
 } from "@/lib/rbac";
+import { buildVoicePack, parseVoicePack } from "@/lib/voice-pack";
+import { buildShareLink, parseShareLink, type SharedBoard } from "@/lib/share-link";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/settings")({
   head: () => ({
