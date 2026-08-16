@@ -24,13 +24,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "TalkTiles — A gentle AAC board for non-verbal kids" },
+      { title: "VoiceBridge — A gentle AAC board for non-verbal kids" },
       {
         name: "description",
         content:
-          "TalkTiles is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
+          "VoiceBridge is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
       },
-      { property: "og:title", content: "TalkTiles — Voice for every child" },
+      { property: "og:title", content: "VoiceBridge — Voice for every child" },
       {
         property: "og:description",
         content:
@@ -453,7 +453,7 @@ function BoardPage() {
             )}
           </div>
           <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-            <Zap className="h-3.5 w-3.5" /> TalkTiles
+            <Zap className="h-3.5 w-3.5" /> VoiceBridge
           </div>
 
           <Link
@@ -580,7 +580,7 @@ function CardGrid({
 const ONBOARDING_STEPS = [
   {
     emoji: "👋",
-    title: "Welcome to TalkTiles",
+    title: "Welcome to VoiceBridge",
     body: "This board speaks for a child who doesn't use words yet. Everything stays on this device.",
   },
   {

@@ -4,7 +4,7 @@
  */
 
 export type Envelope = {
-  format: "talktiles-encrypted-backup";
+  format: "voicebridge-encrypted-backup";
   version: 1;
   kdf: "PBKDF2-SHA256";
   iterations: number;
@@ -57,7 +57,7 @@ export async function encryptBackup(json: string, passphrase: string): Promise<s
     new TextEncoder().encode(json),
   );
   const env: Envelope = {
-    format: "talktiles-encrypted-backup",
+    format: "voicebridge-encrypted-backup",
     version: 1,
     kdf: "PBKDF2-SHA256",
     iterations: ITERATIONS,
@@ -72,7 +72,7 @@ export async function encryptBackup(json: string, passphrase: string): Promise<s
 export function isEnvelope(text: string): boolean {
   try {
     const p = JSON.parse(text) as Partial<Envelope>;
-    return p.format === "talktiles-encrypted-backup";
+    return p.format === "voicebridge-encrypted-backup";
   } catch {
     return false;
   }
@@ -80,7 +80,7 @@ export function isEnvelope(text: string): boolean {
 
 export async function decryptBackup(text: string, passphrase: string): Promise<string> {
   const env = JSON.parse(text) as Envelope;
-  if (env.format !== "talktiles-encrypted-backup") throw new Error("Not a TalkTiles backup file.");
+  if (env.format !== "voicebridge-encrypted-backup") throw new Error("Not a VoiceBridge backup file.");
   const key = await deriveKey(passphrase, unb64(env.salt));
   try {
     const plain = await crypto.subtle.decrypt(

@@ -73,11 +73,11 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Parent Dashboard — TalkTiles" },
+      { title: "Parent Dashboard — VoiceBridge" },
       {
         name: "description",
         content:
-          "Manage topics, cards, voice, backgrounds, access and safety settings for TalkTiles.",
+          "Manage topics, cards, voice, backgrounds, access and safety settings for VoiceBridge.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -229,7 +229,7 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
               <ArrowLeft className="h-4 w-4" /> Board
             </button>
             <div className="hidden sm:block">
-              <div className="text-sm font-bold leading-tight">TalkTiles Dashboard</div>
+              <div className="text-sm font-bold leading-tight">VoiceBridge Dashboard</div>
               <div className="text-xs text-muted-foreground">
                 {auth.user?.name ?? "Guest"} · {role ? ROLE_LABEL[role] : "No role"}
               </div>
@@ -1874,7 +1874,7 @@ function UsageTab() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `talktiles-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `voicebridge-progress-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1957,8 +1957,8 @@ function BackupTab() {
     setPackErr(null);
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed?.kind !== "talktiles-offline-pack" || !Array.isArray(parsed.cards)) {
-        throw new Error("That file is not a TalkTiles offline vocabulary pack.");
+      if (parsed?.kind !== "voicebridge-offline-pack" || !Array.isArray(parsed.cards)) {
+        throw new Error("That file is not a VoiceBridge offline vocabulary pack.");
       }
       const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
@@ -1986,7 +1986,7 @@ function BackupTab() {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `talktiles-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `voicebridge-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2111,7 +2111,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `talktiles-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                `voicebridge-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
                 offlineHtml(state, rev),
                 "text/html",
               );
@@ -2125,7 +2125,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `talktiles-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                `voicebridge-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
                 JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
@@ -2297,14 +2297,14 @@ function AuditTab() {
         [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
       ),
     ].join("\n");
-    saveFile(`talktiles-audit-${stamp}.csv`, csv, "text/csv");
+    saveFile(`voicebridge-audit-${stamp}.csv`, csv, "text/csv");
   };
 
   const exportJson = () =>
     saveFile(
-      `talktiles-audit-${stamp}.json`,
+      `voicebridge-audit-${stamp}.json`,
       JSON.stringify(
-        { kind: "talktiles-audit", exportedAt: new Date().toISOString(), entries: rows },
+        { kind: "voicebridge-audit", exportedAt: new Date().toISOString(), entries: rows },
         null,
         2,
       ),
@@ -2511,7 +2511,7 @@ function AccountTab() {
         </p>
         <button
           onClick={() => {
-            if (confirm("Delete this account? You'll need to sign up again to use TalkTiles.")) {
+            if (confirm("Delete this account? You'll need to sign up again to use VoiceBridge.")) {
               deleteAccount();
               navigate({ to: "/auth" });
             }
@@ -2623,7 +2623,7 @@ function SecurityTab() {
           </p>
           <button
             onClick={() => {
-              if (confirm("Reset TalkTiles to defaults? This cannot be undone.")) resetAll();
+              if (confirm("Reset VoiceBridge to defaults? This cannot be undone.")) resetAll();
             }}
             className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
           >

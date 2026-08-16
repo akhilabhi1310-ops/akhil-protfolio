@@ -7,8 +7,8 @@ import type { Role } from "@/lib/auth-store";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Sign in — TalkTiles" },
-      { name: "description", content: "Sign in or create an account for TalkTiles." },
+      { title: "Sign in — VoiceBridge" },
+      { name: "description", content: "Sign in or create an account for VoiceBridge." },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -38,7 +38,7 @@ function AuthPage() {
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary-foreground/15 backdrop-blur">
               <MessageCircleHeart className="h-6 w-6" />
             </div>
-            <span className="text-lg font-semibold tracking-tight">TalkTiles</span>
+            <span className="text-lg font-semibold tracking-tight">VoiceBridge</span>
           </div>
 
           <div>
@@ -75,7 +75,7 @@ function AuthPage() {
                 <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
                   <MessageCircleHeart className="h-6 w-6" />
                 </div>
-                <span className="text-lg font-semibold">TalkTiles</span>
+                <span className="text-lg font-semibold">VoiceBridge</span>
               </div>
             </div>
 
