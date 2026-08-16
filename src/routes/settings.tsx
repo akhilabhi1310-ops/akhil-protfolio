@@ -1715,66 +1715,189 @@ function VoiceTab() {
   }, []);
 
   return (
-    <Panel>
-      <div className="max-w-xl space-y-6">
-        <div>
-          <label className="mb-2 block text-sm font-medium">Voice</label>
-          <select
-            value={state.tts.voiceURI ?? ""}
-            onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
-            className="w-full rounded-xl border border-input bg-background px-3 py-2"
+    <div className="space-y-6">
+      <Panel>
+        <div className="max-w-xl space-y-6">
+          <div>
+            <label className="mb-2 block text-sm font-medium">Voice</label>
+            <select
+              value={state.tts.voiceURI ?? ""}
+              onChange={(e) => setTTS({ ...state.tts, voiceURI: e.target.value || null })}
+              className="w-full rounded-xl border border-input bg-background px-3 py-2"
+            >
+              <option value="">Device default</option>
+              {voices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="mb-2 block text-sm font-medium">
+              Speed: {state.tts.rate.toFixed(2)}
+            </label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={state.tts.rate}
+              onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="mb-2 block text-sm font-medium">
+              Pitch: {state.tts.pitch.toFixed(2)}
+            </label>
+            <input
+              type="range"
+              min={0.5}
+              max={1.5}
+              step={0.05}
+              value={state.tts.pitch}
+              onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
+              className="w-full"
+            />
+          </div>
+          <ToggleRow
+            label="Speak each card as it's tapped"
+            checked={state.autoSpeak}
+            onChange={setAutoSpeak}
+          />
+          <button
+            onClick={() => speak("Hello, I am your voice.", state.tts)}
+            className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
           >
-            <option value="">Device default</option>
-            {voices.map((v) => (
-              <option key={v.voiceURI} value={v.voiceURI}>
-                {v.name} ({v.lang})
-              </option>
-            ))}
-          </select>
+            <Volume2 className="h-4 w-4" /> Test voice
+          </button>
         </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium">
-            Speed: {state.tts.rate.toFixed(2)}
-          </label>
-          <input
-            type="range"
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            value={state.tts.rate}
-            onChange={(e) => setTTS({ ...state.tts, rate: parseFloat(e.target.value) })}
-            className="w-full"
-          />
-        </div>
-        <div>
-          <label className="mb-2 block text-sm font-medium">
-            Pitch: {state.tts.pitch.toFixed(2)}
-          </label>
-          <input
-            type="range"
-            min={0.5}
-            max={1.5}
-            step={0.05}
-            value={state.tts.pitch}
-            onChange={(e) => setTTS({ ...state.tts, pitch: parseFloat(e.target.value) })}
-            className="w-full"
-          />
-        </div>
-        <ToggleRow
-          label="Speak each card as it's tapped"
-          checked={state.autoSpeak}
-          onChange={setAutoSpeak}
+      </Panel>
+      <VoicePacksPanel />
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------- Voice packs */
+
+function VoicePacksPanel() {
+  const { state, addVoicePreset, deleteVoicePreset, importVoicePresets } = useAAC();
+  const { role } = useAuth();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState<string | null>(null);
+  const [name, setName] = useState("");
+
+  const doExport = () => {
+    const pack = buildVoicePack(state.voicePresets);
+    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `voicebridge-voice-pack.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    writeAudit(role ?? "unknown", `Exported voice pack (${state.voicePresets.length} presets)`);
+  };
+
+  const doImport = async (file: File) => {
+    try {
+      const presets = parseVoicePack(await file.text());
+      importVoicePresets(presets);
+      setMsg(`Imported ${presets.length} voice preset${presets.length === 1 ? "" : "s"}.`);
+      writeAudit(role ?? "unknown", `Imported voice pack (${presets.length} presets)`);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not read that voice pack.");
+    }
+  };
+
+  return (
+    <Panel title="Voice packs">
+      <p className="text-sm text-muted-foreground">
+        Save the voice settings above as a named preset, share the file with school or therapy, and
+        import packs from others. Presets show up on every child’s voice test.
+      </p>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Preset name, e.g. Calm slow voice"
+          className="min-w-52 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
         />
         <button
-          onClick={() => speak("Hello, I am your voice.", state.tts)}
-          className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
+          onClick={() => {
+            if (!name.trim()) return;
+            addVoicePreset(name.trim(), { ...state.tts });
+            writeAudit(role ?? "unknown", `Saved voice preset "${name.trim()}"`);
+            setName("");
+          }}
+          className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
         >
-          <Volume2 className="h-4 w-4" /> Test voice
+          <Plus className="mr-1 inline h-4 w-4" />
+          Save current voice
         </button>
+        <button
+          onClick={doExport}
+          disabled={state.voicePresets.length === 0}
+          className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
+        >
+          <Download className="mr-1 inline h-4 w-4" />
+          Export pack
+        </button>
+        <button
+          onClick={() => fileRef.current?.click()}
+          className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+        >
+          <Upload className="mr-1 inline h-4 w-4" />
+          Import pack
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) void doImport(f);
+            e.target.value = "";
+          }}
+        />
       </div>
+      {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
+      <ul className="mt-4 space-y-2">
+        {state.voicePresets.length === 0 && (
+          <li className="text-sm text-muted-foreground">No saved presets yet.</li>
+        )}
+        {state.voicePresets.map((p) => (
+          <li
+            key={p.id}
+            className="flex flex-wrap items-center gap-2 rounded-xl bg-muted/40 p-3 text-sm ring-1 ring-border"
+          >
+            <span className="font-medium">{p.name}</span>
+            <span className="text-xs text-muted-foreground">
+              speed {p.settings.rate.toFixed(2)} · tone {p.settings.pitch.toFixed(2)}
+              {p.settings.lang ? ` · ${p.settings.lang}` : ""}
+            </span>
+            <button
+              onClick={() => speak("Hello, I am your voice.", p.settings)}
+              className="ml-auto rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+            >
+              Play
+            </button>
+            <button
+              onClick={() => deleteVoicePreset(p.id)}
+              className="rounded-lg bg-destructive/10 p-2 text-destructive hover:bg-destructive/20"
+              aria-label={`Delete ${p.name}`}
+            >
+              <Trash2 className="h-4 w-4" />
+            </button>
+          </li>
+        ))}
+      </ul>
     </Panel>
   );
 }
+
 
 /* -------------------------------------------------------------- Appearance */
 
