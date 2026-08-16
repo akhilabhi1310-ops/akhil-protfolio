@@ -638,7 +638,7 @@ function ChildrenTab() {
 /* --------------------------------------------------- Emergency SOS contacts */
 
 function SosContactsPanel() {
-  const { state, addSosContact, updateSosContact, deleteSosContact } = useAAC();
+  const { state, addSosContact, updateSosContact, deleteSosContact, verifySosContact } = useAAC();
   const { role } = useAuth();
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("");
