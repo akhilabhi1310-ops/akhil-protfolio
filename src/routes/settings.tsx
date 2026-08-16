@@ -920,12 +920,27 @@ function ChildVoicePanel({
   const script = TEST_SCRIPTS.find((t) => t.id === scriptId) ?? TEST_SCRIPTS[0];
   const testText = custom.trim() || script.text(child.name || "friend");
 
-  const playTest = () => {
+  const { state, addVoiceTest, deleteVoiceTest, clearVoiceTests } = useAAC();
+  const history = state.voiceTests.filter((t) => t.childId === child.id);
+
+  const playWith = (text: string, settings: TTSSettings) => {
     stopSpeaking();
     setSpeaking(true);
-    speak(testText, v);
-    window.setTimeout(() => setSpeaking(false), Math.min(12000, testText.length * 90));
+    speak(text, settings);
+    window.setTimeout(() => setSpeaking(false), Math.min(12000, text.length * 90));
   };
+
+  const playTest = () => {
+    playWith(testText, v);
+    addVoiceTest({
+      childId: child.id,
+      childName: child.name,
+      scriptLabel: custom.trim() ? "Custom line" : script.label,
+      text: testText,
+      settings: { ...v },
+    });
+  };
+
 
   return (
     <div className="mt-6 rounded-2xl bg-muted/40 p-4 ring-1 ring-border">
