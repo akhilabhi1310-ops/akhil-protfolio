@@ -1110,6 +1110,111 @@ function ChildVoicePanel({
               </button>
             </div>
           </div>
+
+          {/* Saved voice presets (from imported voice packs) */}
+          {state.voicePresets.length > 0 && (
+            <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+              <h5 className="font-medium">Use a saved voice preset</h5>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {state.voicePresets.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() => setDraft({ ...p.settings })}
+                    className="rounded-full bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Loads the preset into the test above — nothing is saved until you press Save.
+              </p>
+            </div>
+          )}
+
+          {/* Voice test history */}
+          <div className="mt-4 rounded-2xl bg-card p-4 ring-1 ring-border">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h5 className="flex items-center gap-2 font-medium">
+                <FileClock className="h-4 w-4" /> Voice test history
+              </h5>
+              {history.length > 0 && (
+                <button
+                  onClick={() => clearVoiceTests(child.id)}
+                  className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                >
+                  Clear history
+                </button>
+              )}
+            </div>
+            {history.length === 0 ? (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Play a test above and it will be saved here so you can replay it and compare
+                settings before saving.
+              </p>
+            ) : (
+              <ul className="mt-3 space-y-2">
+                {history.map((h) => {
+                  const same = JSON.stringify(h.settings) === JSON.stringify(draft);
+                  return (
+                    <li key={h.id} className="rounded-xl bg-muted/50 p-3 ring-1 ring-border">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                        <span className="font-semibold text-foreground">{h.scriptLabel}</span>
+                        <span>{new Date(h.at).toLocaleString()}</span>
+                        <span className="rounded-full bg-secondary px-2 py-0.5">
+                          speed {h.settings.rate.toFixed(2)} · tone {h.settings.pitch.toFixed(2)}
+                          {h.settings.lang ? ` · ${h.settings.lang}` : ""}
+                        </span>
+                        {same && (
+                          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-primary">
+                            same as current
+                          </span>
+                        )}
+                      </div>
+                      <p className="mt-1 truncate text-sm italic">“{h.text}”</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <button
+                          onClick={() => playWith(h.text, h.settings)}
+                          className="rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:brightness-110"
+                        >
+                          Replay
+                        </button>
+                        <button
+                          onClick={() => {
+                            playWith(h.text, h.settings);
+                            window.setTimeout(
+                              () => playWith(h.text, draft),
+                              Math.min(12000, h.text.length * 90) + 600,
+                            );
+                          }}
+                          disabled={same}
+                          className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent disabled:opacity-40"
+                        >
+                          Compare with current
+                        </button>
+                        <button
+                          onClick={() => {
+                            setDraft({ ...h.settings });
+                            setCustom(h.text);
+                          }}
+                          className="rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium hover:bg-accent"
+                        >
+                          Load these settings
+                        </button>
+                        <button
+                          onClick={() => deleteVoiceTest(h.id)}
+                          className="rounded-lg bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/20"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
         </>
       )}
     </div>
