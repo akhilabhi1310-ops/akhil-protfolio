@@ -204,7 +204,12 @@ type Tab =
 
 const NAV: { id: Tab; label: string; icon: React.ElementType; perm?: Permission }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "children", label: "Children & access needs", icon: Accessibility },
+  {
+    id: "children",
+    label: "Children & access needs",
+    icon: Accessibility,
+    perm: "security.edit",
+  },
   { id: "topics", label: "Topics", icon: Grid3x3, perm: "topics.edit" },
   { id: "templates", label: "Board templates", icon: LayoutTemplate, perm: "topics.edit" },
   { id: "cards", label: "Cards", icon: Plus, perm: "cards.edit" },
