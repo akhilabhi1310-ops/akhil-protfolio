@@ -322,6 +322,7 @@ const initialState: AACState = {
   voiceTests: [],
   voicePresets: [],
   sosCheckIn: defaultCheckIn,
+  sosEscalation: defaultEscalation,
 };
 
 function load(): AACState {
