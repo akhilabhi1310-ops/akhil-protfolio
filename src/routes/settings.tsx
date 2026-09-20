@@ -1925,35 +1925,75 @@ function VoicePacksPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [lock, setLock] = useState(false);
+  const [pass, setPass] = useState("");
+  const [pending, setPending] = useState<{ presets: PackPreset[]; rows: PresetDiffRow[] } | null>(
+    null,
+  );
 
-  const doExport = () => {
-    const pack = buildVoicePack(state.voicePresets);
-    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+  const saveFile = (text: string, ext: string) => {
+    const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-voice-pack.json`;
+    a.download = `voicebridge-voice-pack.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
-    writeAudit(role ?? "unknown", `Exported voice pack (${state.voicePresets.length} presets)`);
+  };
+
+  const doExport = async () => {
+    try {
+      if (lock) {
+        if (pass.length < 8) throw new Error("Use a passphrase of at least 8 characters.");
+        saveFile(await encryptVoicePack(state.voicePresets, pass), "vb.json");
+        setMsg("Locked voice pack downloaded (AES-256-GCM).");
+      } else {
+        saveFile(JSON.stringify(buildVoicePack(state.voicePresets), null, 2), "json");
+        setMsg("Voice pack downloaded.");
+      }
+      writeAudit(
+        role ?? "unknown",
+        `Exported ${lock ? "locked " : ""}voice pack (${state.voicePresets.length} presets)`,
+      );
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not export that pack.");
+    }
   };
 
   const doImport = async (file: File) => {
     try {
-      const presets = parseVoicePack(await file.text());
-      importVoicePresets(presets);
-      setMsg(`Imported ${presets.length} voice preset${presets.length === 1 ? "" : "s"}.`);
-      writeAudit(role ?? "unknown", `Imported voice pack (${presets.length} presets)`);
+      const text = await file.text();
+      if (isLockedPack(text) && pass.length === 0) {
+        setMsg("That pack is locked — type its passphrase above, then import again.");
+        return;
+      }
+      const presets = await readVoicePackFile(text, pass);
+      setPending({ presets, rows: diffVoicePack(presets, state.voicePresets) });
+      setMsg(null);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not read that voice pack.");
     }
+  };
+
+  const confirmImport = () => {
+    if (!pending) return;
+    importVoicePresets(pending.presets);
+    const newCount = pending.rows.filter((r) => r.status === "new").length;
+    const changed = pending.rows.filter((r) => r.status === "changed").length;
+    setMsg(`Imported ${pending.presets.length} presets — ${newCount} new, ${changed} changed.`);
+    writeAudit(
+      role ?? "unknown",
+      `Imported voice pack (${pending.presets.length} presets: ${newCount} new, ${changed} changed)`,
+    );
+    setPending(null);
   };
 
   return (
     <Panel title="Voice packs">
       <p className="text-sm text-muted-foreground">
         Save the voice settings above as a named preset, share the file with school or therapy, and
-        import packs from others. Presets show up on every child’s voice test.
+        import packs from others. Imports show you exactly what changes before anything is saved,
+        and packs can be locked with a passphrase.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <input
