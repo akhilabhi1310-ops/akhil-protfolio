@@ -67,7 +67,24 @@ export type AACState = {
   voicePresets: VoicePreset[];
   /** Scheduled "are you ok?" check-in for the child. */
   sosCheckIn: SosCheckIn;
+  /** Ordered "who to reach next" plan when an emergency isn't answered. */
+  sosEscalation: SosEscalation;
 };
+
+export type SosEscalationStep = {
+  id: string;
+  /** Minutes after the emergency starts before this step turns on. */
+  afterMin: number;
+  contactId: string | null;
+  note: string;
+};
+
+export type SosEscalation = {
+  enabled: boolean;
+  steps: SosEscalationStep[];
+};
+
+export const defaultEscalation: SosEscalation = { enabled: false, steps: [] };
 
 export type SosContact = {
   id: string;
@@ -305,6 +322,7 @@ const initialState: AACState = {
   voiceTests: [],
   voicePresets: [],
   sosCheckIn: defaultCheckIn,
+  sosEscalation: defaultEscalation,
 };
 
 function load(): AACState {
@@ -333,6 +351,7 @@ function load(): AACState {
       voiceTests: parsed.voiceTests ?? [],
       voicePresets: parsed.voicePresets ?? [],
       sosCheckIn: { ...defaultCheckIn, ...(parsed.sosCheckIn ?? {}) },
+      sosEscalation: { ...defaultEscalation, ...(parsed.sosEscalation ?? {}) },
     };
 
   } catch {
@@ -630,6 +649,47 @@ export function useAAC() {
     setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, lastCheckAt: Date.now() } }));
   }, []);
 
+  /* ---- Emergency escalation plan ---- */
+
+  const setSosEscalationEnabled = useCallback((enabled: boolean) => {
+    setState((s) => ({ ...s, sosEscalation: { ...s.sosEscalation, enabled } }));
+  }, []);
+
+  const addEscalationStep = useCallback(() => {
+    setState((s) => {
+      const last = s.sosEscalation.steps[s.sosEscalation.steps.length - 1];
+      const step: SosEscalationStep = {
+        id: `esc-${Date.now()}`,
+        afterMin: last ? last.afterMin + 5 : 0,
+        contactId: s.sosContacts[0]?.id ?? null,
+        note: "",
+      };
+      return { ...s, sosEscalation: { ...s.sosEscalation, steps: [...s.sosEscalation.steps, step] } };
+    });
+  }, []);
+
+  const updateEscalationStep = useCallback((id: string, patch: Partial<SosEscalationStep>) => {
+    setState((s) => ({
+      ...s,
+      sosEscalation: {
+        ...s.sosEscalation,
+        steps: s.sosEscalation.steps
+          .map((st) => (st.id === id ? { ...st, ...patch } : st))
+          .sort((a, b) => a.afterMin - b.afterMin),
+      },
+    }));
+  }, []);
+
+  const deleteEscalationStep = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      sosEscalation: {
+        ...s.sosEscalation,
+        steps: s.sosEscalation.steps.filter((st) => st.id !== id),
+      },
+    }));
+  }, []);
+
   /** Save a voice test run so it can be replayed and compared later. */
   const addVoiceTest = useCallback((entry: Omit<VoiceTestEntry, "id" | "at">) => {
     setState((s) => ({
@@ -666,19 +726,26 @@ export function useAAC() {
   }, []);
 
   /** Import named voice presets from a voice pack file. Returns how many were added. */
+  /** Merge presets by name: existing ones are updated, new ones are added. */
   const importVoicePresets = useCallback((presets: { name: string; settings: TTSSettings }[]) => {
     let added = 0;
     setState((s) => {
+      const incoming = presets.filter((p) => p.name);
+      const byName = new Map(incoming.map((p) => [p.name.toLowerCase(), p]));
+      const merged = s.voicePresets.map((p) => {
+        const hit = byName.get(p.name.toLowerCase());
+        return hit ? { ...p, settings: { ...defaultTTS, ...hit.settings } } : p;
+      });
       const names = new Set(s.voicePresets.map((p) => p.name.toLowerCase()));
-      const fresh = presets
-        .filter((p) => p.name && !names.has(p.name.toLowerCase()))
+      const fresh = incoming
+        .filter((p) => !names.has(p.name.toLowerCase()))
         .map((p, i) => ({
           id: `vp-${Date.now()}-${i}`,
           name: p.name,
           settings: { ...defaultTTS, ...p.settings },
         }));
       added = fresh.length;
-      return { ...s, voicePresets: [...s.voicePresets, ...fresh] };
+      return { ...s, voicePresets: [...merged, ...fresh] };
     });
     return added;
   }, []);
@@ -825,6 +892,10 @@ export function useAAC() {
     deleteSosContact,
     verifySosContact,
     setSosCheckIn,
+    setSosEscalationEnabled,
+    addEscalationStep,
+    updateEscalationStep,
+    deleteEscalationStep,
     answerCheckIn,
     addVoiceTest,
     deleteVoiceTest,

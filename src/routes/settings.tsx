@@ -68,7 +68,15 @@ import {
   type Permission,
   type Role,
 } from "@/lib/rbac";
-import { buildVoicePack, parseVoicePack } from "@/lib/voice-pack";
+import {
+  buildVoicePack,
+  diffVoicePack,
+  encryptVoicePack,
+  isLockedPack,
+  readVoicePackFile,
+  type PackPreset,
+  type PresetDiffRow,
+} from "@/lib/voice-pack";
 import { decodeBoard, shareUrl, type SharedBoard } from "@/lib/share-link";
 import { cn } from "@/lib/utils";
 
@@ -196,7 +204,12 @@ type Tab =
 
 const NAV: { id: Tab; label: string; icon: React.ElementType; perm?: Permission }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
-  { id: "children", label: "Children & access needs", icon: Accessibility },
+  {
+    id: "children",
+    label: "Children & access needs",
+    icon: Accessibility,
+    perm: "security.edit",
+  },
   { id: "topics", label: "Topics", icon: Grid3x3, perm: "topics.edit" },
   { id: "templates", label: "Board templates", icon: LayoutTemplate, perm: "topics.edit" },
   { id: "cards", label: "Cards", icon: Plus, perm: "cards.edit" },
@@ -291,22 +304,22 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
             ))}
           </nav>
 
-          {tab === "overview" && <OverviewTab onGo={setTab} />}
-          {tab === "children" && <ChildrenTab />}
-          {tab === "topics" && <TopicsTab />}
-          {tab === "templates" && <TemplatesTab />}
-          {tab === "cards" && <CardsTab />}
-          {tab === "quick" && <QuickTab />}
-          {tab === "voice" && <VoiceTab />}
-          {tab === "appearance" && <AppearanceTab />}
-          {tab === "language" && <LanguageTab />}
-          {tab === "usage" && <UsageTab />}
-          {tab === "backup" && <BackupTab />}
-          {tab === "access" && <AccessTab />}
-          {tab === "audit" && <AuditTab />}
-          {tab === "account" && <AccountTab />}
-          {tab === "security" && <SecurityTab />}
-          {!nav.some((n) => n.id === tab) && (
+          {allowed && tab === "overview" && <OverviewTab onGo={setTab} />}
+          {allowed && tab === "children" && <ChildrenTab />}
+          {allowed && tab === "topics" && <TopicsTab />}
+          {allowed && tab === "templates" && <TemplatesTab />}
+          {allowed && tab === "cards" && <CardsTab />}
+          {allowed && tab === "quick" && <QuickTab />}
+          {allowed && tab === "voice" && <VoiceTab />}
+          {allowed && tab === "appearance" && <AppearanceTab />}
+          {allowed && tab === "language" && <LanguageTab />}
+          {allowed && tab === "usage" && <UsageTab />}
+          {allowed && tab === "backup" && <BackupTab />}
+          {allowed && tab === "access" && <AccessTab />}
+          {allowed && tab === "audit" && <AuditTab />}
+          {allowed && tab === "account" && <AccountTab />}
+          {allowed && tab === "security" && <SecurityTab />}
+          {!allowed && (
             <p className="rounded-2xl bg-card p-6 text-sm text-muted-foreground ring-1 ring-border">
               Your role doesn't have access to this section.
             </p>
@@ -1917,35 +1930,75 @@ function VoicePacksPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [lock, setLock] = useState(false);
+  const [pass, setPass] = useState("");
+  const [pending, setPending] = useState<{ presets: PackPreset[]; rows: PresetDiffRow[] } | null>(
+    null,
+  );
 
-  const doExport = () => {
-    const pack = buildVoicePack(state.voicePresets);
-    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+  const saveFile = (text: string, ext: string) => {
+    const blob = new Blob([text], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-voice-pack.json`;
+    a.download = `voicebridge-voice-pack.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
-    writeAudit(role ?? "unknown", `Exported voice pack (${state.voicePresets.length} presets)`);
+  };
+
+  const doExport = async () => {
+    try {
+      if (lock) {
+        if (pass.length < 8) throw new Error("Use a passphrase of at least 8 characters.");
+        saveFile(await encryptVoicePack(state.voicePresets, pass), "vb.json");
+        setMsg("Locked voice pack downloaded (AES-256-GCM).");
+      } else {
+        saveFile(JSON.stringify(buildVoicePack(state.voicePresets), null, 2), "json");
+        setMsg("Voice pack downloaded.");
+      }
+      writeAudit(
+        role ?? "unknown",
+        `Exported ${lock ? "locked " : ""}voice pack (${state.voicePresets.length} presets)`,
+      );
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : "Could not export that pack.");
+    }
   };
 
   const doImport = async (file: File) => {
     try {
-      const presets = parseVoicePack(await file.text());
-      importVoicePresets(presets);
-      setMsg(`Imported ${presets.length} voice preset${presets.length === 1 ? "" : "s"}.`);
-      writeAudit(role ?? "unknown", `Imported voice pack (${presets.length} presets)`);
+      const text = await file.text();
+      if (isLockedPack(text) && pass.length === 0) {
+        setMsg("That pack is locked — type its passphrase above, then import again.");
+        return;
+      }
+      const presets = await readVoicePackFile(text, pass);
+      setPending({ presets, rows: diffVoicePack(presets, state.voicePresets) });
+      setMsg(null);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : "Could not read that voice pack.");
     }
+  };
+
+  const confirmImport = () => {
+    if (!pending) return;
+    importVoicePresets(pending.presets);
+    const newCount = pending.rows.filter((r) => r.status === "new").length;
+    const changed = pending.rows.filter((r) => r.status === "changed").length;
+    setMsg(`Imported ${pending.presets.length} presets — ${newCount} new, ${changed} changed.`);
+    writeAudit(
+      role ?? "unknown",
+      `Imported voice pack (${pending.presets.length} presets: ${newCount} new, ${changed} changed)`,
+    );
+    setPending(null);
   };
 
   return (
     <Panel title="Voice packs">
       <p className="text-sm text-muted-foreground">
         Save the voice settings above as a named preset, share the file with school or therapy, and
-        import packs from others. Presets show up on every child’s voice test.
+        import packs from others. Imports show you exactly what changes before anything is saved,
+        and packs can be locked with a passphrase.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <input
@@ -1967,7 +2020,7 @@ function VoicePacksPanel() {
           Save current voice
         </button>
         <button
-          onClick={doExport}
+          onClick={() => void doExport()}
           disabled={state.voicePresets.length === 0}
           className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
         >
@@ -1993,6 +2046,60 @@ function VoicePacksPanel() {
           }}
         />
       </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-muted/40 p-3 ring-1 ring-border">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} />
+          Lock packs with a passphrase
+        </label>
+        <input
+          type="password"
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          placeholder="Passphrase (also used to open locked packs)"
+          className="min-w-56 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
+        />
+      </div>
+
+      {pending && (
+        <div className="mt-3 rounded-2xl bg-card p-4 ring-1 ring-border">
+          <h4 className="text-sm font-semibold">Review before saving</h4>
+          <ul className="mt-2 space-y-2">
+            {pending.rows.map((r) => (
+              <li key={r.name} className="rounded-xl bg-muted/40 px-3 py-2 text-sm">
+                <span className="font-medium">{r.name}</span>
+                <span
+                  className={cn(
+                    "ml-2 rounded-full px-2 py-0.5 text-xs font-semibold",
+                    r.status === "new" && "bg-primary/15 text-primary",
+                    r.status === "changed" && "bg-amber-500/20 text-amber-700",
+                    r.status === "same" && "bg-secondary text-muted-foreground",
+                  )}
+                >
+                  {r.status === "new" ? "new" : r.status === "changed" ? "changed" : "no change"}
+                </span>
+                {r.changes.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">{r.changes.join(" · ")}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={confirmImport}
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+            >
+              Apply these presets
+            </button>
+            <button
+              onClick={() => setPending(null)}
+              className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
       <ul className="mt-4 space-y-2">
         {state.voicePresets.length === 0 && (
