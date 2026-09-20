@@ -2015,7 +2015,7 @@ function VoicePacksPanel() {
           Save current voice
         </button>
         <button
-          onClick={doExport}
+          onClick={() => void doExport()}
           disabled={state.voicePresets.length === 0}
           className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent disabled:opacity-40"
         >
