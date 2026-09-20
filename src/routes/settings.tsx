@@ -2041,6 +2041,60 @@ function VoicePacksPanel() {
           }}
         />
       </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl bg-muted/40 p-3 ring-1 ring-border">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} />
+          Lock packs with a passphrase
+        </label>
+        <input
+          type="password"
+          value={pass}
+          onChange={(e) => setPass(e.target.value)}
+          placeholder="Passphrase (also used to open locked packs)"
+          className="min-w-56 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
+        />
+      </div>
+
+      {pending && (
+        <div className="mt-3 rounded-2xl bg-card p-4 ring-1 ring-border">
+          <h4 className="text-sm font-semibold">Review before saving</h4>
+          <ul className="mt-2 space-y-2">
+            {pending.rows.map((r) => (
+              <li key={r.name} className="rounded-xl bg-muted/40 px-3 py-2 text-sm">
+                <span className="font-medium">{r.name}</span>
+                <span
+                  className={cn(
+                    "ml-2 rounded-full px-2 py-0.5 text-xs font-semibold",
+                    r.status === "new" && "bg-primary/15 text-primary",
+                    r.status === "changed" && "bg-amber-500/20 text-amber-700",
+                    r.status === "same" && "bg-secondary text-muted-foreground",
+                  )}
+                >
+                  {r.status === "new" ? "new" : r.status === "changed" ? "changed" : "no change"}
+                </span>
+                {r.changes.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">{r.changes.join(" · ")}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex gap-2">
+            <button
+              onClick={confirmImport}
+              className="rounded-xl bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:brightness-110"
+            >
+              Apply these presets
+            </button>
+            <button
+              onClick={() => setPending(null)}
+              className="rounded-xl bg-secondary px-4 py-2 text-sm font-medium hover:bg-accent"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
       {msg && <p className="mt-2 text-sm text-muted-foreground">{msg}</p>}
       <ul className="mt-4 space-y-2">
         {state.voicePresets.length === 0 && (
