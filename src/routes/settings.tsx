@@ -68,7 +68,15 @@ import {
   type Permission,
   type Role,
 } from "@/lib/rbac";
-import { buildVoicePack, parseVoicePack } from "@/lib/voice-pack";
+import {
+  buildVoicePack,
+  diffVoicePack,
+  encryptVoicePack,
+  isLockedPack,
+  readVoicePackFile,
+  type PackPreset,
+  type PresetDiffRow,
+} from "@/lib/voice-pack";
 import { decodeBoard, shareUrl, type SharedBoard } from "@/lib/share-link";
 import { cn } from "@/lib/utils";
 
