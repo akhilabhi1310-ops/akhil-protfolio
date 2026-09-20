@@ -67,7 +67,24 @@ export type AACState = {
   voicePresets: VoicePreset[];
   /** Scheduled "are you ok?" check-in for the child. */
   sosCheckIn: SosCheckIn;
+  /** Ordered "who to reach next" plan when an emergency isn't answered. */
+  sosEscalation: SosEscalation;
 };
+
+export type SosEscalationStep = {
+  id: string;
+  /** Minutes after the emergency starts before this step turns on. */
+  afterMin: number;
+  contactId: string | null;
+  note: string;
+};
+
+export type SosEscalation = {
+  enabled: boolean;
+  steps: SosEscalationStep[];
+};
+
+export const defaultEscalation: SosEscalation = { enabled: false, steps: [] };
 
 export type SosContact = {
   id: string;
