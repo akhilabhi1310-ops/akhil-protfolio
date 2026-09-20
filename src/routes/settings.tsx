@@ -304,22 +304,22 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
             ))}
           </nav>
 
-          {tab === "overview" && <OverviewTab onGo={setTab} />}
-          {tab === "children" && <ChildrenTab />}
-          {tab === "topics" && <TopicsTab />}
-          {tab === "templates" && <TemplatesTab />}
-          {tab === "cards" && <CardsTab />}
-          {tab === "quick" && <QuickTab />}
-          {tab === "voice" && <VoiceTab />}
-          {tab === "appearance" && <AppearanceTab />}
-          {tab === "language" && <LanguageTab />}
-          {tab === "usage" && <UsageTab />}
-          {tab === "backup" && <BackupTab />}
-          {tab === "access" && <AccessTab />}
-          {tab === "audit" && <AuditTab />}
-          {tab === "account" && <AccountTab />}
-          {tab === "security" && <SecurityTab />}
-          {!nav.some((n) => n.id === tab) && (
+          {allowed && tab === "overview" && <OverviewTab onGo={setTab} />}
+          {allowed && tab === "children" && <ChildrenTab />}
+          {allowed && tab === "topics" && <TopicsTab />}
+          {allowed && tab === "templates" && <TemplatesTab />}
+          {allowed && tab === "cards" && <CardsTab />}
+          {allowed && tab === "quick" && <QuickTab />}
+          {allowed && tab === "voice" && <VoiceTab />}
+          {allowed && tab === "appearance" && <AppearanceTab />}
+          {allowed && tab === "language" && <LanguageTab />}
+          {allowed && tab === "usage" && <UsageTab />}
+          {allowed && tab === "backup" && <BackupTab />}
+          {allowed && tab === "access" && <AccessTab />}
+          {allowed && tab === "audit" && <AuditTab />}
+          {allowed && tab === "account" && <AccountTab />}
+          {allowed && tab === "security" && <SecurityTab />}
+          {!allowed && (
             <p className="rounded-2xl bg-card p-6 text-sm text-muted-foreground ring-1 ring-border">
               Your role doesn't have access to this section.
             </p>
