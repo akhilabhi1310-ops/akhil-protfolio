@@ -649,6 +649,47 @@ export function useAAC() {
     setState((s) => ({ ...s, sosCheckIn: { ...s.sosCheckIn, lastCheckAt: Date.now() } }));
   }, []);
 
+  /* ---- Emergency escalation plan ---- */
+
+  const setSosEscalationEnabled = useCallback((enabled: boolean) => {
+    setState((s) => ({ ...s, sosEscalation: { ...s.sosEscalation, enabled } }));
+  }, []);
+
+  const addEscalationStep = useCallback(() => {
+    setState((s) => {
+      const last = s.sosEscalation.steps[s.sosEscalation.steps.length - 1];
+      const step: SosEscalationStep = {
+        id: `esc-${Date.now()}`,
+        afterMin: last ? last.afterMin + 5 : 0,
+        contactId: s.sosContacts[0]?.id ?? null,
+        note: "",
+      };
+      return { ...s, sosEscalation: { ...s.sosEscalation, steps: [...s.sosEscalation.steps, step] } };
+    });
+  }, []);
+
+  const updateEscalationStep = useCallback((id: string, patch: Partial<SosEscalationStep>) => {
+    setState((s) => ({
+      ...s,
+      sosEscalation: {
+        ...s.sosEscalation,
+        steps: s.sosEscalation.steps
+          .map((st) => (st.id === id ? { ...st, ...patch } : st))
+          .sort((a, b) => a.afterMin - b.afterMin),
+      },
+    }));
+  }, []);
+
+  const deleteEscalationStep = useCallback((id: string) => {
+    setState((s) => ({
+      ...s,
+      sosEscalation: {
+        ...s.sosEscalation,
+        steps: s.sosEscalation.steps.filter((st) => st.id !== id),
+      },
+    }));
+  }, []);
+
   /** Save a voice test run so it can be replayed and compared later. */
   const addVoiceTest = useCallback((entry: Omit<VoiceTestEntry, "id" | "at">) => {
     setState((s) => ({
