@@ -726,19 +726,26 @@ export function useAAC() {
   }, []);
 
   /** Import named voice presets from a voice pack file. Returns how many were added. */
+  /** Merge presets by name: existing ones are updated, new ones are added. */
   const importVoicePresets = useCallback((presets: { name: string; settings: TTSSettings }[]) => {
     let added = 0;
     setState((s) => {
+      const incoming = presets.filter((p) => p.name);
+      const byName = new Map(incoming.map((p) => [p.name.toLowerCase(), p]));
+      const merged = s.voicePresets.map((p) => {
+        const hit = byName.get(p.name.toLowerCase());
+        return hit ? { ...p, settings: { ...defaultTTS, ...hit.settings } } : p;
+      });
       const names = new Set(s.voicePresets.map((p) => p.name.toLowerCase()));
-      const fresh = presets
-        .filter((p) => p.name && !names.has(p.name.toLowerCase()))
+      const fresh = incoming
+        .filter((p) => !names.has(p.name.toLowerCase()))
         .map((p, i) => ({
           id: `vp-${Date.now()}-${i}`,
           name: p.name,
           settings: { ...defaultTTS, ...p.settings },
         }));
       added = fresh.length;
-      return { ...s, voicePresets: [...s.voicePresets, ...fresh] };
+      return { ...s, voicePresets: [...merged, ...fresh] };
     });
     return added;
   }, []);
