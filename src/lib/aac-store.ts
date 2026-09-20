@@ -351,6 +351,7 @@ function load(): AACState {
       voiceTests: parsed.voiceTests ?? [],
       voicePresets: parsed.voicePresets ?? [],
       sosCheckIn: { ...defaultCheckIn, ...(parsed.sosCheckIn ?? {}) },
+      sosEscalation: { ...defaultEscalation, ...(parsed.sosEscalation ?? {}) },
     };
 
   } catch {
