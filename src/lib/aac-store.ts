@@ -35,7 +35,10 @@ export type AuditEntry = {
   at: number;
   actor: string;
   action: string;
+  kind?: AuditKind;
 };
+
+export type AuditKind = "board" | "security" | "account" | "sos" | "voice" | "backup" | "access";
 
 export type AACState = {
   categories: Category[];
@@ -387,7 +390,8 @@ function setState(updater: (s: AACState) => AACState) {
 }
 
 /** Append an audit entry. Safe to call from anywhere. */
-export function audit(actor: string, action: string) {
+export function audit(actor: string, action: string, kind: AuditKind = "board") {
+  if (current === null && typeof window !== "undefined") current = load();
   setState((s) => ({
     ...s,
     audit: [
@@ -396,6 +400,7 @@ export function audit(actor: string, action: string) {
         at: Date.now(),
         actor,
         action,
+        kind,
       },
       ...s.audit,
     ].slice(0, 300),
@@ -567,6 +572,16 @@ export function useAAC() {
     }));
     return id;
   }, []);
+
+  /** Create a child profile pre-configured from their communication needs. */
+  const addChildFromNeeds = useCallback(
+    (input: Omit<ChildProfile, "id">) => {
+      const id = `child-${Date.now()}`;
+      setState((s) => ({ ...s, children: [...s.children, { ...input, id }], activeChildId: id }));
+      return id;
+    },
+    [],
+  );
 
   const updateChild = useCallback((id: string, patch: Partial<Omit<ChildProfile, "a11y">>) => {
     setState((s) => ({
@@ -893,6 +908,7 @@ export function useAAC() {
     verifySosContact,
     setSosCheckIn,
     setSosEscalationEnabled,
+    addChildFromNeeds,
     addEscalationStep,
     updateEscalationStep,
     deleteEscalationStep,
