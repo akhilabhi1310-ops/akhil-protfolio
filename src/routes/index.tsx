@@ -14,6 +14,8 @@ import {
   Eye,
   ChevronDown,
 } from "lucide-react";
+import { EscalationTimeline } from "@/components/escalation-timeline";
+import { audit } from "@/lib/aac-store";
 import { useAAC, type Card, type Category, type QuickPhrase } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
@@ -70,6 +72,20 @@ function BoardPage() {
   const a11y: A11ySettings = child?.a11y ?? defaultA11y;
   const voice: TTSSettings = child?.voice ?? state.tts;
   const [sos, setSos] = useState(false);
+  const [sosStartedAt, setSosStartedAt] = useState<number | null>(null);
+  const openSos = (why: string) => {
+    setSos(true);
+    if (sosStartedAt === null) {
+      setSosStartedAt(Date.now());
+      audit("child", why, "sos");
+    }
+  };
+  const standDown = () => {
+    stopSpeaking();
+    setSosStartedAt(null);
+    setSos(false);
+    audit("child", "SOS stood down", "sos");
+  };
 
   // A child can have a template — or a whole template folder — assigned to them.
   const assigned = useMemo<
@@ -307,7 +323,7 @@ function BoardPage() {
       {!a11y.hideEmergency && (
         <button
           onClick={() => {
-            setSos(true);
+            openSos("Triggered SOS from board");
             speak("I need help now. Please come to me.", voice);
           }}
           aria-label="Emergency SOS — call for help out loud"
@@ -376,8 +392,11 @@ function BoardPage() {
               </div>
             )}
 
-            <div className="mt-4 flex gap-2">
+            {sosStartedAt !== null && (
+              <EscalationTimeline startedAt={sosStartedAt} voice={voice} onStandDown={standDown} />
+            )}
 
+            <div className="mt-4 flex gap-2">
               <button
                 onClick={() => speak("I need help now. Please come to me.", voice)}
                 className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground hover:brightness-110"
@@ -398,7 +417,11 @@ function BoardPage() {
         </div>
       )}
 
-      <CheckInPrompt voice={voice} onOpenSos={() => setSos(true)} />
+      {!sos && sosStartedAt !== null && (
+        <EscalationTimeline startedAt={sosStartedAt} voice={voice} onStandDown={standDown} compact />
+      )}
+
+      <CheckInPrompt voice={voice} onOpenSos={() => openSos("Check-in answered: needs help")} />
 
 
       {/* Footer bar */}

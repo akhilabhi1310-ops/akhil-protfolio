@@ -50,6 +50,7 @@ import {
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
 import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
+import { NeedsBuilderPanel, SosEscalationPanel } from "@/components/child-setup";
 import { BOARD_TEMPLATES, TEMPLATE_FOLDERS, templatesInFolder } from "@/lib/templates";
 import {
   download as saveFile,
@@ -232,6 +233,7 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
   const { state: auth, role } = useAuth();
 
   const nav = NAV.filter((n) => !n.perm || can(role, n.perm));
+  const allowed = nav.some((n) => n.id === tab);
 
   return (
     <div className="min-h-dvh bg-background">
@@ -406,7 +408,12 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
             title: "Security",
             body: "PIN, session timeout and privacy.",
           },
-        ].map((q) => (
+        ]
+          .filter((q) => {
+            const n = NAV.find((x) => x.id === q.t);
+            return !n?.perm || can(role, n.perm);
+          })
+          .map((q) => (
           <button
             key={q.t}
             onClick={() => onGo(q.t)}
@@ -457,6 +464,7 @@ function ChildrenTab() {
 
   return (
     <div className="space-y-6">
+      <NeedsBuilderPanel />
       <Panel title="Add a child profile">
         <p className="mb-4 text-sm text-muted-foreground">
           Each child keeps their own accessibility settings. The board shows the active child's
@@ -648,6 +656,7 @@ function ChildrenTab() {
 
       <SosContactsPanel />
       <SosCheckInPanel />
+      <SosEscalationPanel />
 
     </div>
   );
@@ -2822,6 +2831,7 @@ function BackupTab() {
 function AccessTab() {
   const { role, setRole, state } = useAuth();
   const roles: Role[] = ["admin", "parent", "therapist", "child"];
+  const canSwitch = can(role, "roles.manage");
 
   return (
     <div className="space-y-6">
@@ -2831,16 +2841,23 @@ function AccessTab() {
           <strong>{role ? ROLE_LABEL[role] : "unassigned"}</strong>. Switching roles immediately
           changes which dashboard sections are available.
         </p>
+        {!canSwitch && (
+          <p className="mb-4 rounded-xl bg-muted px-3 py-2 text-xs text-muted-foreground">
+            Only an Administrator can switch roles. You can view the permission matrix below.
+          </p>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           {roles.map((r) => (
             <button
               key={r}
+              disabled={!canSwitch}
               onClick={() => {
+                if (!canSwitch) return;
                 setRole(r);
-                writeAudit(role ?? "unknown", `Switched active role to ${r}`);
+                writeAudit(role ?? "unknown", `Switched active role to ${r}`, "access");
               }}
               className={cn(
-                "rounded-2xl border p-4 text-left transition",
+                "rounded-2xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60",
                 role === r ? "border-primary bg-primary/10" : "border-input hover:bg-accent",
               )}
             >

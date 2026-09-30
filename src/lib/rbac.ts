@@ -15,7 +15,8 @@ export type Permission =
   | "security.edit"
   | "account.manage"
   | "audit.view"
-  | "data.reset";
+  | "data.reset"
+  | "roles.manage";
 
 export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   admin: [
@@ -34,6 +35,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "account.manage",
     "audit.view",
     "data.reset",
+    "roles.manage",
   ],
   parent: [
     "board.use",
