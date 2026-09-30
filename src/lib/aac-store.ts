@@ -391,7 +391,8 @@ function setState(updater: (s: AACState) => AACState) {
 
 /** Append an audit entry. Safe to call from anywhere. */
 export function audit(actor: string, action: string, kind: AuditKind = "board") {
-  if (current === null && typeof window !== "undefined") current = load();
+  if (typeof window === "undefined") return;
+  hydrated = true;
   setState((s) => ({
     ...s,
     audit: [
