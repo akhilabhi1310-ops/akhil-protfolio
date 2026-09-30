@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+
+/** Steps already announced, keyed by emergency start time — survives remounts. */
+const FIRED = new Set<string>();
 import { Phone, Siren } from "lucide-react";
 import { useAAC, audit } from "@/lib/aac-store";
 import { speak, type TTSSettings } from "@/lib/tts";
@@ -20,7 +23,6 @@ export function EscalationTimeline({
 }) {
   const { state } = useAAC();
   const [now, setNow] = useState(Date.now());
-  const fired = useRef<Set<string>>(new Set());
   const steps = state.sosEscalation.steps;
 
   useEffect(() => {
@@ -29,14 +31,11 @@ export function EscalationTimeline({
   }, []);
 
   useEffect(() => {
-    fired.current = new Set();
-  }, [startedAt]);
-
-  useEffect(() => {
     steps.forEach((st, i) => {
-      if (fired.current.has(st.id)) return;
+      const key = `${startedAt}:${st.id}`;
+      if (FIRED.has(key)) return;
       if (now - startedAt < st.afterMin * 60_000) return;
-      fired.current.add(st.id);
+      FIRED.add(key);
       const ct = state.sosContacts.find((c) => c.id === st.contactId);
       const msg = st.note.trim() || (ct ? `Please call ${ct.name} now.` : "I still need help.");
       speak(msg, voice);
