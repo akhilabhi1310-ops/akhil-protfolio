@@ -49,7 +49,7 @@ import {
   type PatternId,
 } from "@/lib/backgrounds";
 import { decryptBackup, encryptBackup, isEnvelope } from "@/lib/crypto-backup";
-import { A11Y_LABELS, defaultA11y, type ChildProfile } from "@/lib/a11y";
+import { A11Y_LABELS, type ChildProfile } from "@/lib/a11y";
 import { NeedsBuilderPanel, SosEscalationPanel } from "@/components/child-setup";
 import { BOARD_TEMPLATES, TEMPLATE_FOLDERS, templatesInFolder } from "@/lib/templates";
 import {
@@ -408,7 +408,12 @@ function OverviewTab({ onGo }: { onGo: (t: Tab) => void }) {
             title: "Security",
             body: "PIN, session timeout and privacy.",
           },
-        ].map((q) => (
+        ]
+          .filter((q) => {
+            const n = NAV.find((x) => x.id === q.t);
+            return !n?.perm || can(role, n.perm);
+          })
+          .map((q) => (
           <button
             key={q.t}
             onClick={() => onGo(q.t)}
