@@ -64,6 +64,8 @@ export function categoryStyle(cat: Pick<Category, "tone" | "color">): React.CSSP
 
 function BoardPage() {
   const { state, recordUsage, toggleFavorite, setActiveChild, setOnboarded } = useAAC();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [view, setView] = useState<View>({ kind: "home" });
   const [sentence, setSentence] = useState<Card[]>([]);
   const [childMenu, setChildMenu] = useState(false);
