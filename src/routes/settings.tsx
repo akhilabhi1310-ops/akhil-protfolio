@@ -1950,7 +1950,7 @@ function VoicePacksPanel() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-voice-pack.${ext}`;
+    a.download = `talkilearn-voice-pack.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2513,7 +2513,7 @@ function UsageTab() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `talkilearn-progress-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2596,7 +2596,7 @@ function BackupTab() {
     setPackErr(null);
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed?.kind !== "voicebridge-offline-pack" || !Array.isArray(parsed.cards)) {
+      if (parsed?.kind !== "talkilearn-offline-pack" || !Array.isArray(parsed.cards)) {
         throw new Error("That file is not a TALKI-LEARN offline vocabulary pack.");
       }
       const meta = readPackMeta(parsed);
@@ -2625,7 +2625,7 @@ function BackupTab() {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `talkilearn-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2750,7 +2750,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `voicebridge-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                `talkilearn-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
                 offlineHtml(state, rev),
                 "text/html",
               );
@@ -2764,7 +2764,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `voicebridge-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                `talkilearn-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
                 JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
@@ -2944,14 +2944,14 @@ function AuditTab() {
         [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
       ),
     ].join("\n");
-    saveFile(`voicebridge-audit-${stamp}.csv`, csv, "text/csv");
+    saveFile(`talkilearn-audit-${stamp}.csv`, csv, "text/csv");
   };
 
   const exportJson = () =>
     saveFile(
-      `voicebridge-audit-${stamp}.json`,
+      `talkilearn-audit-${stamp}.json`,
       JSON.stringify(
-        { kind: "voicebridge-audit", exportedAt: new Date().toISOString(), entries: rows },
+        { kind: "talkilearn-audit", exportedAt: new Date().toISOString(), entries: rows },
         null,
         2,
       ),
