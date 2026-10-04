@@ -38,7 +38,7 @@ export function decodeBoard(input: string): SharedBoard {
   if (match) payload = match[1];
   const parsed = JSON.parse(fromBase64Url(payload)) as SharedBoard;
   if (parsed?.kind !== "voicebridge-board" || !Array.isArray(parsed.cards)) {
-    throw new Error("That link is not a VoiceBridge board share link.");
+    throw new Error("That link is not a TALKI-LEARN board share link.");
   }
   return parsed;
 }

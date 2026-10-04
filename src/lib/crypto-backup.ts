@@ -69,7 +69,7 @@ export async function encryptBackup(json: string, passphrase: string): Promise<s
   return JSON.stringify(env, null, 2);
 }
 
-/** Backups written before the VoiceBridge rename carry the old marker. */
+/** Backups written before the TALKI-LEARN rename carry the old marker. */
 const ENVELOPE_FORMATS = ["voicebridge-encrypted-backup", "talktiles-encrypted-backup"];
 
 export function isEnvelope(text: string): boolean {
@@ -84,7 +84,7 @@ export function isEnvelope(text: string): boolean {
 export async function decryptBackup(text: string, passphrase: string): Promise<string> {
   const env = JSON.parse(text) as Envelope;
   if (!ENVELOPE_FORMATS.includes(env.format))
-    throw new Error("Not a VoiceBridge backup file.");
+    throw new Error("Not a TALKI-LEARN backup file.");
 
   const key = await deriveKey(passphrase, unb64(env.salt));
   try {

@@ -85,11 +85,11 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Parent Dashboard — VoiceBridge" },
+      { title: "Parent Dashboard — TALKI-LEARN" },
       {
         name: "description",
         content:
-          "Manage topics, cards, voice, backgrounds, access and safety settings for VoiceBridge.",
+          "Manage topics, cards, voice, backgrounds, access and safety settings for TALKI-LEARN.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -247,7 +247,7 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
               <ArrowLeft className="h-4 w-4" /> Board
             </button>
             <div className="hidden sm:block">
-              <div className="text-sm font-bold leading-tight">VoiceBridge Dashboard</div>
+              <div className="text-sm font-bold leading-tight">TALKI-LEARN Dashboard</div>
               <div className="text-xs text-muted-foreground">
                 {auth.user?.name ?? "Guest"} · {role ? ROLE_LABEL[role] : "No role"}
               </div>
@@ -1320,7 +1320,7 @@ function TemplatesTab() {
           <input
             value={linkInput}
             onChange={(e) => setLinkInput(e.target.value)}
-            placeholder="Paste a VoiceBridge share link…"
+            placeholder="Paste a TALKI-LEARN share link…"
             className="min-w-60 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
           />
           <button
@@ -1950,7 +1950,7 @@ function VoicePacksPanel() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-voice-pack.${ext}`;
+    a.download = `talkilearn-voice-pack.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2513,7 +2513,7 @@ function UsageTab() {
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-progress-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `talkilearn-progress-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2596,8 +2596,8 @@ function BackupTab() {
     setPackErr(null);
     try {
       const parsed = JSON.parse(await file.text());
-      if (parsed?.kind !== "voicebridge-offline-pack" || !Array.isArray(parsed.cards)) {
-        throw new Error("That file is not a VoiceBridge offline vocabulary pack.");
+      if (parsed?.kind !== "talkilearn-offline-pack" || !Array.isArray(parsed.cards)) {
+        throw new Error("That file is not a TALKI-LEARN offline vocabulary pack.");
       }
       const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
@@ -2625,7 +2625,7 @@ function BackupTab() {
     const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `voicebridge-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
+    a.download = `talkilearn-backup-${new Date().toISOString().slice(0, 10)}.${ext}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -2750,7 +2750,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `voicebridge-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
+                `talkilearn-offline-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.html`,
                 offlineHtml(state, rev),
                 "text/html",
               );
@@ -2764,7 +2764,7 @@ function BackupTab() {
             onClick={() => {
               const rev = nextPackRevision();
               saveFile(
-                `voicebridge-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
+                `talkilearn-vocabulary-${packLabel(rev)}-${new Date().toISOString().slice(0, 10)}.json`,
                 JSON.stringify(vocabularyPack(state, rev), null, 2),
                 "application/json",
               );
@@ -2944,14 +2944,14 @@ function AuditTab() {
         [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
       ),
     ].join("\n");
-    saveFile(`voicebridge-audit-${stamp}.csv`, csv, "text/csv");
+    saveFile(`talkilearn-audit-${stamp}.csv`, csv, "text/csv");
   };
 
   const exportJson = () =>
     saveFile(
-      `voicebridge-audit-${stamp}.json`,
+      `talkilearn-audit-${stamp}.json`,
       JSON.stringify(
-        { kind: "voicebridge-audit", exportedAt: new Date().toISOString(), entries: rows },
+        { kind: "talkilearn-audit", exportedAt: new Date().toISOString(), entries: rows },
         null,
         2,
       ),
@@ -3158,7 +3158,7 @@ function AccountTab() {
         </p>
         <button
           onClick={() => {
-            if (confirm("Delete this account? You'll need to sign up again to use VoiceBridge.")) {
+            if (confirm("Delete this account? You'll need to sign up again to use TALKI-LEARN.")) {
               deleteAccount();
               navigate({ to: "/auth" });
             }
@@ -3270,7 +3270,7 @@ function SecurityTab() {
           </p>
           <button
             onClick={() => {
-              if (confirm("Reset VoiceBridge to defaults? This cannot be undone.")) resetAll();
+              if (confirm("Reset TALKI-LEARN to defaults? This cannot be undone.")) resetAll();
             }}
             className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
           >

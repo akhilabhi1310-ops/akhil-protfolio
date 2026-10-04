@@ -26,13 +26,13 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "VoiceBridge — A gentle AAC board for non-verbal kids" },
+      { title: "TALKI-LEARN — A gentle AAC board for non-verbal kids" },
       {
         name: "description",
         content:
-          "VoiceBridge is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
+          "TALKI-LEARN is a calm, symbol-based communication board that speaks aloud for children who don't use words yet.",
       },
-      { property: "og:title", content: "VoiceBridge — Voice for every child" },
+      { property: "og:title", content: "TALKI-LEARN — Voice for every child" },
       {
         property: "og:description",
         content:
@@ -479,7 +479,7 @@ function BoardPage() {
             )}
           </div>
           <div className="hidden items-center gap-1.5 text-xs text-muted-foreground sm:flex">
-            <Zap className="h-3.5 w-3.5" /> VoiceBridge
+            <Zap className="h-3.5 w-3.5" /> TALKI-LEARN
           </div>
 
           <Link
@@ -606,7 +606,7 @@ function CardGrid({
 const ONBOARDING_STEPS = [
   {
     emoji: "👋",
-    title: "Welcome to VoiceBridge",
+    title: "Welcome to TALKI-LEARN",
     body: "This board speaks for a child who doesn't use words yet. Everything stays on this device.",
   },
   {
