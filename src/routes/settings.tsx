@@ -2912,10 +2912,21 @@ function AccessTab() {
 
 /* ------------------------------------------------------------------- Audit */
 
+const AUDIT_KIND_LABELS: Record<string, string> = {
+  account: "Sign-ins & account",
+  security: "Security & lock",
+  sos: "Emergency",
+  access: "Roles & access",
+  voice: "Voice",
+  backup: "Backup & export",
+  board: "Board changes",
+};
+
 function AuditTab() {
   const { state, clearAudit } = useAAC();
   const [q, setQ] = useState("");
   const [actor, setActor] = useState("all");
+  const [kind, setKind] = useState<string>("all");
 
   const actors = useMemo(
     () => Array.from(new Set(state.audit.map((a) => a.actor))).sort(),
@@ -2927,21 +2938,22 @@ function AuditTab() {
     return state.audit.filter(
       (a) =>
         (actor === "all" || a.actor === actor) &&
+        (kind === "all" || (a.kind ?? "board") === kind) &&
         (!needle ||
           a.action.toLowerCase().includes(needle) ||
           a.actor.toLowerCase().includes(needle) ||
           new Date(a.at).toLocaleString().toLowerCase().includes(needle)),
     );
-  }, [state.audit, q, actor]);
+  }, [state.audit, q, actor, kind]);
 
   const stamp = new Date().toISOString().slice(0, 10);
 
   const exportCsv = () => {
     const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const csv = [
-      "timestamp,actor,action",
+      "timestamp,type,actor,action",
       ...rows.map((a) =>
-        [esc(new Date(a.at).toISOString()), esc(a.actor), esc(a.action)].join(","),
+        [esc(new Date(a.at).toISOString()), esc(AUDIT_KIND_LABELS[a.kind ?? "board"]), esc(a.actor), esc(a.action)].join(","),
       ),
     ].join("\n");
     saveFile(`talkilearn-audit-${stamp}.csv`, csv, "text/csv");
@@ -3000,6 +3012,19 @@ function AuditTab() {
           />
         </div>
         <select
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          className="rounded-xl border border-input bg-background px-3 py-2"
+          aria-label="Filter by type"
+        >
+          <option value="all">All types</option>
+          {Object.entries(AUDIT_KIND_LABELS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <select
           value={actor}
           onChange={(e) => setActor(e.target.value)}
           className="rounded-xl border border-input bg-background px-3 py-2"
@@ -3022,7 +3047,12 @@ function AuditTab() {
         <ul className="divide-y divide-border text-sm">
           {rows.map((a) => (
             <li key={a.id} className="flex items-center justify-between gap-3 py-2">
-              <span>{a.action}</span>
+              <span className="flex items-center gap-2">
+                <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {AUDIT_KIND_LABELS[a.kind ?? "board"]}
+                </span>
+                {a.action}
+              </span>
               <span className="shrink-0 text-xs text-muted-foreground">
                 {a.actor} · {new Date(a.at).toLocaleString()}
               </span>

@@ -152,7 +152,7 @@ function BoardPage() {
       )}
       style={a11y.highContrast ? undefined : backgroundStyle(state.background)}
     >
-      {!state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
+      {mounted && !state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
 
       {/* Sentence strip */}
       <div className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
