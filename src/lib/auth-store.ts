@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Role } from "./rbac";
+import { audit } from "./aac-store";
+
+const who = () => get().user?.name || get().user?.email || "Unknown";
 
 export type { Role };
 
@@ -63,7 +66,10 @@ export function touchSession() {
 }
 
 export function lockSession() {
-  set((s) => (s.loggedIn ? { ...s, lockedOut: true } : s));
+  const s = get();
+  if (!s.loggedIn || s.lockedOut) return;
+  set((x) => ({ ...x, lockedOut: true }));
+  audit(who(), "Screen locked (inactivity timeout)", "security");
 }
 
 export async function hashPassword(password: string): Promise<string> {
@@ -115,6 +121,7 @@ export function useAuth() {
         createdAt: Date.now(),
       };
       set(() => ({ user, loggedIn: true, lastActivity: Date.now(), lockedOut: false }));
+      audit(user.name || user.email, `Account created (${user.role})`, "account");
     },
     [],
   );
@@ -122,10 +129,17 @@ export function useAuth() {
   const login = useCallback(async (email: string, password: string) => {
     const s = get();
     if (!s.user) throw new Error("No account exists on this device yet. Please sign up first.");
-    if (s.user.email !== email.trim().toLowerCase()) throw new Error("Email does not match.");
+    if (s.user.email !== email.trim().toLowerCase()) {
+      audit(email.trim() || "Unknown", "Sign-in failed (unknown email)", "account");
+      throw new Error("Email does not match.");
+    }
     const h = await hashPassword(password);
-    if (h !== s.user.passwordHash) throw new Error("Incorrect password.");
+    if (h !== s.user.passwordHash) {
+      audit(who(), "Sign-in failed (wrong password)", "account");
+      throw new Error("Incorrect password.");
+    }
     set((x) => ({ ...x, loggedIn: true, lockedOut: false, lastActivity: Date.now() }));
+    audit(who(), "Signed in", "account");
   }, []);
 
   /** Re-enter password after a session timeout, without leaving the app. */
@@ -133,14 +147,18 @@ export function useAuth() {
     const s = get();
     if (!s.user) throw new Error("No account");
     const h = await hashPassword(password);
-    if (h !== s.user.passwordHash) throw new Error("Incorrect password.");
+    if (h !== s.user.passwordHash) {
+      audit(who(), "Unlock failed (wrong password)", "security");
+      throw new Error("Incorrect password.");
+    }
     set((x) => ({ ...x, lockedOut: false, lastActivity: Date.now() }));
+    audit(who(), "Screen unlocked", "security");
   }, []);
 
-  const logout = useCallback(
-    () => set((s) => ({ ...s, loggedIn: false, lockedOut: false, lastActivity: 0 })),
-    [],
-  );
+  const logout = useCallback(() => {
+    if (get().loggedIn) audit(who(), "Signed out", "account");
+    set((s) => ({ ...s, loggedIn: false, lockedOut: false, lastActivity: 0 }));
+  }, []);
 
   const setRole = useCallback((role: Role) => {
     set((s) => (s.user ? { ...s, user: { ...s.user, role } } : s));
@@ -155,6 +173,7 @@ export function useAuth() {
     if (errs.length) throw new Error(errs.join(", "));
     const passwordHash = await hashPassword(next);
     set((x) => ({ ...x, user: x.user ? { ...x.user, passwordHash } : null }));
+    audit(who(), "Password changed", "security");
   }, []);
 
   const deleteAccount = useCallback(() => {

@@ -64,6 +64,8 @@ export function categoryStyle(cat: Pick<Category, "tone" | "color">): React.CSSP
 
 function BoardPage() {
   const { state, recordUsage, toggleFavorite, setActiveChild, setOnboarded } = useAAC();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const [view, setView] = useState<View>({ kind: "home" });
   const [sentence, setSentence] = useState<Card[]>([]);
   const [childMenu, setChildMenu] = useState(false);
@@ -152,7 +154,7 @@ function BoardPage() {
       )}
       style={a11y.highContrast ? undefined : backgroundStyle(state.background)}
     >
-      {!state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
+      {mounted && !state.onboarded && <Onboarding onDone={() => setOnboarded(true)} />}
 
       {/* Sentence strip */}
       <div className="sticky top-0 z-20 border-b border-border bg-card/95 backdrop-blur">
