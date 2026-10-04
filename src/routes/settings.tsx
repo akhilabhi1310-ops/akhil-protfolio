@@ -85,11 +85,11 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
-      { title: "Parent Dashboard — VoiceBridge" },
+      { title: "Parent Dashboard — TALKI-LEARN" },
       {
         name: "description",
         content:
-          "Manage topics, cards, voice, backgrounds, access and safety settings for VoiceBridge.",
+          "Manage topics, cards, voice, backgrounds, access and safety settings for TALKI-LEARN.",
       },
       { name: "robots", content: "noindex" },
     ],
@@ -247,7 +247,7 @@ function ParentDashboard({ onLock }: { onLock: () => void }) {
               <ArrowLeft className="h-4 w-4" /> Board
             </button>
             <div className="hidden sm:block">
-              <div className="text-sm font-bold leading-tight">VoiceBridge Dashboard</div>
+              <div className="text-sm font-bold leading-tight">TALKI-LEARN Dashboard</div>
               <div className="text-xs text-muted-foreground">
                 {auth.user?.name ?? "Guest"} · {role ? ROLE_LABEL[role] : "No role"}
               </div>
@@ -1320,7 +1320,7 @@ function TemplatesTab() {
           <input
             value={linkInput}
             onChange={(e) => setLinkInput(e.target.value)}
-            placeholder="Paste a VoiceBridge share link…"
+            placeholder="Paste a TALKI-LEARN share link…"
             className="min-w-60 flex-1 rounded-xl border border-input bg-background px-3 py-2 text-sm"
           />
           <button
@@ -2597,7 +2597,7 @@ function BackupTab() {
     try {
       const parsed = JSON.parse(await file.text());
       if (parsed?.kind !== "voicebridge-offline-pack" || !Array.isArray(parsed.cards)) {
-        throw new Error("That file is not a VoiceBridge offline vocabulary pack.");
+        throw new Error("That file is not a TALKI-LEARN offline vocabulary pack.");
       }
       const meta = readPackMeta(parsed);
       importVocabularyPack(parsed, mode);
@@ -3158,7 +3158,7 @@ function AccountTab() {
         </p>
         <button
           onClick={() => {
-            if (confirm("Delete this account? You'll need to sign up again to use VoiceBridge.")) {
+            if (confirm("Delete this account? You'll need to sign up again to use TALKI-LEARN.")) {
               deleteAccount();
               navigate({ to: "/auth" });
             }
@@ -3270,7 +3270,7 @@ function SecurityTab() {
           </p>
           <button
             onClick={() => {
-              if (confirm("Reset VoiceBridge to defaults? This cannot be undone.")) resetAll();
+              if (confirm("Reset TALKI-LEARN to defaults? This cannot be undone.")) resetAll();
             }}
             className="rounded-xl bg-destructive px-4 py-2 font-medium text-destructive-foreground hover:brightness-110"
           >

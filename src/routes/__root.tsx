@@ -83,14 +83,14 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "VoiceBridge — Gentle AAC board for non-verbal kids" },
+      { title: "TALKI-LEARN — Gentle AAC board for non-verbal kids" },
       {
         name: "description",
         content:
           "A calm, symbol-based communication app that speaks for children who don't use words yet.",
       },
-      { name: "author", content: "VoiceBridge" },
-      { property: "og:title", content: "VoiceBridge — Voice for every child" },
+      { name: "author", content: "TALKI-LEARN" },
+      { property: "og:title", content: "TALKI-LEARN — Voice for every child" },
       {
         property: "og:description",
         content:

@@ -25,7 +25,7 @@ export function parseVoicePack(text: string): PackPreset[] {
   const parsed = JSON.parse(text) as VoicePack | PackPreset[];
   const list = Array.isArray(parsed) ? parsed : parsed?.presets;
   if (!Array.isArray(list) || list.length === 0) {
-    throw new Error("That file is not a VoiceBridge voice pack.");
+    throw new Error("That file is not a TALKI-LEARN voice pack.");
   }
   return list
     .filter((p) => p && typeof p.name === "string")
