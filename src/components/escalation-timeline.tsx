@@ -43,9 +43,9 @@ export function EscalationTimeline({
     });
   }, [now, startedAt, steps, state.sosContacts, voice]);
 
-  if (!state.sosEscalation.enabled || steps.length === 0) return null;
+  if ((!state.sosEscalation.enabled || steps.length === 0) && !compact) return null;
 
-  const elapsed = Math.floor((now - startedAt) / 1000);
+  const elapsed = Math.max(0, Math.floor((now - startedAt) / 1000));
   const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
   const ss = String(elapsed % 60).padStart(2, "0");
   const active = steps.filter((s) => now - startedAt >= s.afterMin * 60_000);
@@ -59,7 +59,8 @@ export function EscalationTimeline({
         className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-3 bg-destructive px-4 py-2 text-sm text-destructive-foreground"
       >
         <span className="flex items-center gap-2 font-semibold">
-          <Siren className="h-4 w-4" /> Emergency active · {mm}:{ss} · step {active.length}/{steps.length}
+          <Siren className="h-4 w-4" /> Emergency active · {mm}:{ss}
+          {state.sosEscalation.enabled && steps.length > 0 && ` · step ${active.length}/${steps.length}`}
         </span>
         <span className="flex items-center gap-2">
           {currentContact && (

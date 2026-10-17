@@ -32,13 +32,26 @@ export function NeedsBuilderPanel() {
   const [lang, setLang] = useState("");
   const [tone, setTone] = useState("friendly");
   const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const create = () => {
     const n = name.trim();
-    if (!n) return;
-    const nd = NEEDS.find((x) => x.id === need)!;
-    const t = VOICE_TONES.find((x) => x.id === tone)!;
-    const young = Number(age) < 5;
+    const childAge = Number(age);
+    const nd = NEEDS.find((x) => x.id === need);
+    const t = VOICE_TONES.find((x) => x.id === tone);
+    if (!n) {
+      setError("Enter the child's name.");
+      return;
+    }
+    if (!Number.isInteger(childAge) || childAge < 1 || childAge > 18) {
+      setError("Enter an age from 1 to 18.");
+      return;
+    }
+    if (!nd || !t) {
+      setError("Choose a need and voice tone before creating the board.");
+      return;
+    }
+    const young = childAge < 5;
     addChildFromNeeds({
       name: n,
       emoji: young ? "👶" : "🧒",
@@ -49,6 +62,7 @@ export function NeedsBuilderPanel() {
     });
     audit(role ?? "unknown", `Created child account "${n}" from needs: ${nd.label}`, "account");
     setDone(n);
+    setError(null);
     setName("");
   };
 
@@ -61,70 +75,87 @@ export function NeedsBuilderPanel() {
         Answer a few questions and we'll create the child's account with the right words, voice
         and accessibility settings.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Child's name"
-          aria-label="Child's name"
-          className="rounded-xl border border-input bg-background px-3 py-2"
-        />
-        <label className="flex items-center gap-2 text-sm">
-          Age
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          create();
+        }}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
           <input
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setDone(null);
+              setError(null);
+            }}
+            placeholder="Child's name"
+            aria-label="Child's name"
+            className="rounded-xl border border-input bg-background px-3 py-2"
+          />
+          <label className="flex items-center gap-2 text-sm">
+            Age
+            <input
             type="number"
             min={1}
             max={18}
+            step={1}
             value={age}
-            onChange={(e) => setAge(e.target.value)}
+            onChange={(e) => {
+              setAge(e.target.value);
+              setDone(null);
+              setError(null);
+            }}
+            aria-label="Age"
             className="w-20 rounded-xl border border-input bg-background px-3 py-2"
           />
-        </label>
-      </div>
-      <h3 className="mt-4 mb-2 text-sm font-semibold">Most important to say</h3>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {NEEDS.map((n) => (
-          <label
-            key={n.id}
-            className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${need === n.id ? "border-primary bg-primary/10" : "border-input"}`}
-          >
-            <input type="radio" name="need" checked={need === n.id} onChange={() => setNeed(n.id)} />
-            <span>{n.emoji}</span> {n.label}
           </label>
-        ))}
-      </div>
-      <h3 className="mt-4 mb-2 text-sm font-semibold">Access needs</h3>
-      <div className="grid gap-2 sm:grid-cols-2">
-        {ABILITIES.map((a) => (
-          <label key={a.id} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={a11y[a.id]}
-              onChange={(e) => setA11y({ ...a11y, [a.id]: e.target.checked })}
-            />
-            {a.label}
-          </label>
-        ))}
-      </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Voice language" className="rounded-xl border border-input bg-background px-3 py-2 text-sm">
-          {SPEECH_LANGS.map((l) => (
-            <option key={l.id} value={l.id}>{l.name}</option>
+        </div>
+        <h3 className="mt-4 mb-2 text-sm font-semibold">Most important to say</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {NEEDS.map((n) => (
+            <label
+              key={n.id}
+              className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 text-sm ${need === n.id ? "border-primary bg-primary/10" : "border-input"}`}
+            >
+              <input type="radio" name="need" checked={need === n.id} onChange={() => setNeed(n.id)} />
+              <span>{n.emoji}</span> {n.label}
+            </label>
           ))}
-        </select>
-        <select value={tone} onChange={(e) => setTone(e.target.value)} aria-label="Voice tone" className="rounded-xl border border-input bg-background px-3 py-2 text-sm">
-          {VOICE_TONES.map((t) => (
-            <option key={t.id} value={t.id}>{t.name} — {t.hint}</option>
+        </div>
+        <h3 className="mt-4 mb-2 text-sm font-semibold">Access needs</h3>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {ABILITIES.map((a) => (
+            <label key={a.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={a11y[a.id]}
+                onChange={(e) => setA11y({ ...a11y, [a.id]: e.target.checked })}
+              />
+              {a.label}
+            </label>
           ))}
-        </select>
-      </div>
-      <button
-        onClick={create}
-        disabled={!name.trim()}
-        className="mt-4 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
-      >
-        Create child account
-      </button>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <select value={lang} onChange={(e) => setLang(e.target.value)} aria-label="Voice language" className="rounded-xl border border-input bg-background px-3 py-2 text-sm">
+            {SPEECH_LANGS.map((l) => (
+              <option key={l.id} value={l.id}>{l.name}</option>
+            ))}
+          </select>
+          <select value={tone} onChange={(e) => setTone(e.target.value)} aria-label="Voice tone" className="rounded-xl border border-input bg-background px-3 py-2 text-sm">
+            {VOICE_TONES.map((t) => (
+              <option key={t.id} value={t.id}>{t.name} — {t.hint}</option>
+            ))}
+          </select>
+        </div>
+        {error && <p role="alert" className="mt-3 text-sm text-destructive">{error}</p>}
+        <button
+          type="submit"
+          className="mt-4 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground"
+        >
+          Create child account
+        </button>
+      </form>
       {done && (
         <p className="mt-2 text-sm text-primary">{done}'s board is ready and now active on the board.</p>
       )}
