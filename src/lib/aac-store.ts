@@ -577,7 +577,7 @@ export function useAAC() {
   /** Create a child profile pre-configured from their communication needs. */
   const addChildFromNeeds = useCallback(
     (input: Omit<ChildProfile, "id">) => {
-      const id = `child-${Date.now()}`;
+      const id = `child-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       setState((s) => ({ ...s, children: [...s.children, { ...input, id }], activeChildId: id }));
       return id;
     },
@@ -643,7 +643,16 @@ export function useAAC() {
   }, []);
 
   const deleteSosContact = useCallback((id: string) => {
-    setState((s) => ({ ...s, sosContacts: s.sosContacts.filter((c) => c.id !== id) }));
+    setState((s) => ({
+      ...s,
+      sosContacts: s.sosContacts.filter((c) => c.id !== id),
+      sosEscalation: {
+        ...s.sosEscalation,
+        steps: s.sosEscalation.steps.map((step) =>
+          step.contactId === id ? { ...step, contactId: null } : step,
+        ),
+      },
+    }));
   }, []);
 
   /** Mark a contact's number as confirmed reachable (or clear the confirmation). */

@@ -67,8 +67,12 @@ export const INK_SWATCHES = [
   "#94a3b8",
 ];
 
+function safeHex(hex: string, fallback: string): string {
+  return /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(hex) ? hex : fallback;
+}
+
 function hexToRgba(hex: string, alpha: number): string {
-  const h = hex.replace("#", "");
+  const h = safeHex(hex, "#000000").replace("#", "");
   const full =
     h.length === 3
       ? h
@@ -90,17 +94,21 @@ function svgUrl(svg: string): string {
 /** Returns inline CSS properties describing the chosen board background. */
 export function backgroundStyle(bg: BackgroundSettings): React.CSSProperties {
   if (bg.mode === "theme") return {};
-  if (bg.mode === "color") return { backgroundColor: bg.color };
+  const color = safeHex(bg.color, defaultBackground.color);
+  const color2 = safeHex(bg.color2, defaultBackground.color2);
+  if (bg.mode === "color") return { backgroundColor: color };
   if (bg.mode === "gradient") {
     return {
-      backgroundColor: bg.color,
-      backgroundImage: `linear-gradient(140deg, ${bg.color} 0%, ${bg.color2} 100%)`,
+      backgroundColor: color,
+      backgroundImage: `linear-gradient(140deg, ${color} 0%, ${color2} 100%)`,
     };
   }
 
-  const s = Math.max(8, Math.min(120, bg.scale));
-  const ink = hexToRgba(bg.color2, bg.opacity);
-  const base: React.CSSProperties = { backgroundColor: bg.color };
+  const scale = Number.isFinite(bg.scale) ? bg.scale : defaultBackground.scale;
+  const opacity = Number.isFinite(bg.opacity) ? bg.opacity : defaultBackground.opacity;
+  const s = Math.max(8, Math.min(120, scale));
+  const ink = hexToRgba(color2, Math.max(0, Math.min(1, opacity)));
+  const base: React.CSSProperties = { backgroundColor: color };
 
   switch (bg.pattern) {
     case "none":
@@ -138,7 +146,7 @@ export function backgroundStyle(bg: BackgroundSettings): React.CSSProperties {
       return {
         ...base,
         backgroundImage: svgUrl(
-          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s}' viewBox='0 0 ${s * 2} ${s}'><path d='M0 ${s * 0.6} q ${s * 0.5} -${s * 0.5} ${s} 0 t ${s} 0' fill='none' stroke='${hexToRgba(bg.color2, bg.opacity)}' stroke-width='${Math.max(1.5, s * 0.07)}'/></svg>`,
+          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s}' viewBox='0 0 ${s * 2} ${s}'><path d='M0 ${s * 0.6} q ${s * 0.5} -${s * 0.5} ${s} 0 t ${s} 0' fill='none' stroke='${ink}' stroke-width='${Math.max(1.5, s * 0.07)}'/></svg>`,
         ),
         backgroundSize: `${s * 2}px ${s}px`,
       };
@@ -146,7 +154,7 @@ export function backgroundStyle(bg: BackgroundSettings): React.CSSProperties {
       return {
         ...base,
         backgroundImage: svgUrl(
-          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s * 2}' viewBox='0 0 ${s * 2} ${s * 2}'><g fill='${hexToRgba(bg.color2, bg.opacity)}'><rect x='${s * 0.2}' y='${s * 0.3}' width='${s * 0.3}' height='${s * 0.1}' rx='${s * 0.05}' transform='rotate(24 ${s * 0.3} ${s * 0.3})'/><rect x='${s * 1.2}' y='${s * 0.9}' width='${s * 0.3}' height='${s * 0.1}' rx='${s * 0.05}' transform='rotate(-38 ${s * 1.3} ${s})'/><circle cx='${s * 1.5}' cy='${s * 0.3}' r='${s * 0.07}'/><circle cx='${s * 0.6}' cy='${s * 1.5}' r='${s * 0.07}'/></g></svg>`,
+          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s * 2}' viewBox='0 0 ${s * 2} ${s * 2}'><g fill='${ink}'><rect x='${s * 0.2}' y='${s * 0.3}' width='${s * 0.3}' height='${s * 0.1}' rx='${s * 0.05}' transform='rotate(24 ${s * 0.3} ${s * 0.3})'/><rect x='${s * 1.2}' y='${s * 0.9}' width='${s * 0.3}' height='${s * 0.1}' rx='${s * 0.05}' transform='rotate(-38 ${s * 1.3} ${s})'/><circle cx='${s * 1.5}' cy='${s * 0.3}' r='${s * 0.07}'/><circle cx='${s * 0.6}' cy='${s * 1.5}' r='${s * 0.07}'/></g></svg>`,
         ),
         backgroundSize: `${s * 2}px ${s * 2}px`,
       };
@@ -154,7 +162,7 @@ export function backgroundStyle(bg: BackgroundSettings): React.CSSProperties {
       return {
         ...base,
         backgroundImage: svgUrl(
-          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s * 2}' viewBox='0 0 ${s * 2} ${s * 2}'><g fill='none' stroke='${hexToRgba(bg.color2, bg.opacity)}' stroke-width='${Math.max(1, s * 0.05)}'><circle cx='${s * 0.5}' cy='${s * 0.5}' r='${s * 0.32}'/><circle cx='${s * 1.5}' cy='${s * 1.4}' r='${s * 0.45}'/><circle cx='${s * 1.6}' cy='${s * 0.4}' r='${s * 0.16}'/></g></svg>`,
+          `<svg xmlns='http://www.w3.org/2000/svg' width='${s * 2}' height='${s * 2}' viewBox='0 0 ${s * 2} ${s * 2}'><g fill='none' stroke='${ink}' stroke-width='${Math.max(1, s * 0.05)}'><circle cx='${s * 0.5}' cy='${s * 0.5}' r='${s * 0.32}'/><circle cx='${s * 1.5}' cy='${s * 1.4}' r='${s * 0.45}'/><circle cx='${s * 1.6}' cy='${s * 0.4}' r='${s * 0.16}'/></g></svg>`,
         ),
         backgroundSize: `${s * 2}px ${s * 2}px`,
       };
