@@ -31,6 +31,7 @@ export function EscalationTimeline({
   }, []);
 
   useEffect(() => {
+    if (!state.sosEscalation.enabled) return;
     steps.forEach((st, i) => {
       const key = `${startedAt}:${st.id}`;
       if (FIRED.has(key)) return;
