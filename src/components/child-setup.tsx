@@ -176,13 +176,39 @@ export function SosEscalationPanel() {
   const { role } = useAuth();
   const esc = state.sosEscalation;
   const who = role ?? "unknown";
+  /** Delay drafts, so typing a new delay doesn't reorder the list mid-edit. */
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  /** The list is always shown in activation order — soonest step first. */
+  const sorted = [...esc.steps].sort((a, b) => a.afterMin - b.afterMin);
 
   const move = (i: number, d: -1 | 1) => {
-    const a = esc.steps[i];
-    const b = esc.steps[i + d];
+    const a = sorted[i];
+    const b = sorted[i + d];
     if (!a || !b) return;
-    updateEscalationStep(a.id, { afterMin: b.afterMin });
-    updateEscalationStep(b.id, { afterMin: a.afterMin });
+    if (a.afterMin === b.afterMin) {
+      // Same delay: nudge one minute so the reorder is still visible.
+      if (d === -1) {
+        if (b.afterMin > 0) updateEscalationStep(a.id, { afterMin: b.afterMin - 1 });
+        else updateEscalationStep(b.id, { afterMin: 1 });
+      } else {
+        updateEscalationStep(b.id, { afterMin: a.afterMin + 1 });
+      }
+    } else {
+      updateEscalationStep(a.id, { afterMin: b.afterMin });
+      updateEscalationStep(b.id, { afterMin: a.afterMin });
+    }
+    audit(who, `Moved SOS escalation step ${i + 1} ${d === -1 ? "up" : "down"}`, "sos");
+  };
+
+  const commitDelay = (id: string) => {
+    const v = drafts[id];
+    if (v === undefined) return;
+    updateEscalationStep(id, { afterMin: Math.max(0, Math.floor(Number(v) || 0)) });
+    setDrafts((prev) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
   };
 
   return (
@@ -211,7 +237,7 @@ export function SosEscalationPanel() {
         <p className="mb-3 rounded-xl bg-muted px-3 py-2 text-xs">Add an SOS contact above first.</p>
       )}
       <ol className="space-y-2">
-        {esc.steps.map((st, i) => (
+        {sorted.map((st, i) => (
           <li key={st.id} className="flex flex-wrap items-center gap-2 rounded-2xl bg-muted/50 p-3 ring-1 ring-border">
             <span className="w-6 text-sm font-bold">{i + 1}.</span>
             <label className="flex items-center gap-1 text-xs">
@@ -219,8 +245,9 @@ export function SosEscalationPanel() {
               <input
                 type="number"
                 min={0}
-                value={st.afterMin}
-                onChange={(e) => updateEscalationStep(st.id, { afterMin: Math.max(0, Number(e.target.value) || 0) })}
+                value={drafts[st.id] ?? String(st.afterMin)}
+                onChange={(e) => setDrafts((prev) => ({ ...prev, [st.id]: e.target.value }))}
+                onBlur={() => commitDelay(st.id)}
                 className="w-16 rounded-lg border border-input bg-background px-2 py-1"
                 aria-label={`Step ${i + 1} delay in minutes`}
               />
