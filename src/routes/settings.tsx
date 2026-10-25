@@ -28,7 +28,7 @@ import {
   UserCog,
   Volume2,
 } from "lucide-react";
-import { useAAC, audit as writeAudit, type Card, type Density, type UILang } from "@/lib/aac-store";
+import { useAAC, audit as writeAudit, callablePhone, type Card, type Density, type UILang } from "@/lib/aac-store";
 import {
   getVoices,
   speak,
@@ -670,6 +670,7 @@ function SosContactsPanel() {
   const [name, setName] = useState("");
   const [relation, setRelation] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneError, setPhoneError] = useState("");
 
   return (
     <Panel title="Emergency SOS contacts">
@@ -692,7 +693,10 @@ function SosContactsPanel() {
         />
         <input
           value={phone}
-          onChange={(e) => setPhone(e.target.value)}
+          onChange={(e) => {
+            setPhone(e.target.value);
+            if (phoneError) setPhoneError("");
+          }}
           placeholder="Phone number"
           inputMode="tel"
           className="min-w-32 flex-1 rounded-xl border border-input bg-background px-3 py-2"
@@ -700,17 +704,27 @@ function SosContactsPanel() {
         <button
           onClick={() => {
             if (!name.trim() || !phone.trim()) return;
+            if (!callablePhone(phone)) {
+              setPhoneError("Please enter a number with at least 7 digits — e.g. +91 98765 43210.");
+              return;
+            }
             addSosContact(name.trim(), relation.trim(), phone.trim());
             writeAudit(role ?? "unknown", `Added SOS contact "${name.trim()}"`);
             setName("");
             setRelation("");
             setPhone("");
+            setPhoneError("");
           }}
           className="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 font-medium text-primary-foreground hover:brightness-110"
         >
           <Plus className="h-4 w-4" /> Add contact
         </button>
       </div>
+      {phoneError && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          {phoneError}
+        </p>
+      )}
 
       <div className="mt-4 space-y-2">
         {state.sosContacts.length === 0 && (
@@ -782,12 +796,14 @@ function SosContactsPanel() {
                     This number looks too short to dial.
                   </span>
                 )}
-                <a
-                  href={`tel:${digits}`}
-                  className="rounded-lg bg-secondary px-3 py-1.5 font-medium hover:bg-accent"
-                >
-                  Test call {digits || "—"}
-                </a>
+                {callablePhone(ct.phone) && (
+                  <a
+                    href={callablePhone(ct.phone)!}
+                    className="rounded-lg bg-secondary px-3 py-1.5 font-medium hover:bg-accent"
+                  >
+                    Test call {digits}
+                  </a>
+                )}
                 <button
                   onClick={() => {
                     const next = !ct.verifiedAt;

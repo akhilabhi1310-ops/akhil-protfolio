@@ -98,6 +98,15 @@ export type SosContact = {
   verifiedAt?: number | null;
 };
 
+/**
+ * Returns a tel: link for a phone number, or null when the number is missing
+ * or too short to dial (fewer than 7 digits).
+ */
+export function callablePhone(phone: string): string | null {
+  const digits = phone.replace(/(?!^)\+/g, "").replace(/[^\d+]/g, "");
+  return digits.replace(/\D/g, "").length >= 7 ? `tel:${digits}` : null;
+}
+
 export type VoiceTestEntry = {
   id: string;
   at: number;
@@ -699,8 +708,7 @@ export function useAAC() {
       sosEscalation: {
         ...s.sosEscalation,
         steps: s.sosEscalation.steps
-          .map((st) => (st.id === id ? { ...st, ...patch } : st))
-          .sort((a, b) => a.afterMin - b.afterMin),
+          .map((st) => (st.id === id ? { ...st, ...patch } : st)),
       },
     }));
   }, []);

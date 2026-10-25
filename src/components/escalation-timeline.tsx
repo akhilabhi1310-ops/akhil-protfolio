@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Phone, Siren } from "lucide-react";
+import { useAAC, audit, callablePhone } from "@/lib/aac-store";
+import { speak, type TTSSettings } from "@/lib/tts";
 
 /** Steps already announced, keyed by emergency start time — survives remounts. */
 const FIRED = new Set<string>();
-import { Phone, Siren } from "lucide-react";
-import { useAAC, audit } from "@/lib/aac-store";
-import { speak, type TTSSettings } from "@/lib/tts";
 
 /**
  * Runs the SOS escalation plan from `startedAt`. Each step activates after its
@@ -23,7 +23,11 @@ export function EscalationTimeline({
 }) {
   const { state } = useAAC();
   const [now, setNow] = useState(Date.now());
-  const steps = state.sosEscalation.steps;
+  /** Activation order is always by delay, whatever order the steps were saved in. */
+  const steps = useMemo(
+    () => [...state.sosEscalation.steps].sort((a, b) => a.afterMin - b.afterMin),
+    [state.sosEscalation.steps],
+  );
 
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -52,6 +56,7 @@ export function EscalationTimeline({
   const active = steps.filter((s) => now - startedAt >= s.afterMin * 60_000);
   const current = active[active.length - 1];
   const currentContact = state.sosContacts.find((c) => c.id === current?.contactId);
+  const currentHref = currentContact ? callablePhone(currentContact.phone) : null;
 
   if (compact) {
     return (
@@ -64,14 +69,17 @@ export function EscalationTimeline({
           {state.sosEscalation.enabled && steps.length > 0 && ` · step ${active.length}/${steps.length}`}
         </span>
         <span className="flex items-center gap-2">
-          {currentContact && (
+          {currentContact && currentHref && (
             <a
-              href={`tel:${currentContact.phone.replace(/[^\d+]/g, "")}`}
+              href={currentHref}
               onClick={() => audit("child", `Called ${currentContact.name} from escalation`, "sos")}
               className="flex items-center gap-1 rounded-lg bg-card px-2 py-1 font-medium text-foreground"
             >
               <Phone className="h-3.5 w-3.5" /> {currentContact.name}
             </a>
+          )}
+          {currentContact && !currentHref && (
+            <span className="text-xs opacity-90">{currentContact.name} — no number set</span>
           )}
           <button onClick={onStandDown} className="rounded-lg bg-card/20 px-2 py-1 font-medium">
             Stand down
@@ -91,6 +99,7 @@ export function EscalationTimeline({
         {steps.map((st, i) => {
           const on = now - startedAt >= st.afterMin * 60_000;
           const ct = state.sosContacts.find((c) => c.id === st.contactId);
+          const href = ct ? callablePhone(ct.phone) : null;
           const left = Math.max(0, Math.ceil((startedAt + st.afterMin * 60_000 - now) / 1000));
           return (
             <li
@@ -103,14 +112,17 @@ export function EscalationTimeline({
                   {on ? "active" : `in ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`}
                 </span>
               </span>
-              {on && ct && (
+              {on && ct && href && (
                 <a
-                  href={`tel:${ct.phone.replace(/[^\d+]/g, "")}`}
+                  href={href}
                   onClick={() => audit("child", `Called ${ct.name} from escalation`, "sos")}
                   className="flex items-center gap-1 rounded-lg bg-primary px-2 py-1 text-xs font-semibold text-primary-foreground"
                 >
                   <Phone className="h-3.5 w-3.5" /> Call {ct.name}
                 </a>
+              )}
+              {on && ct && !href && (
+                <span className="text-xs text-destructive">No number set</span>
               )}
             </li>
           );

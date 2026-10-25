@@ -15,7 +15,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { EscalationTimeline } from "@/components/escalation-timeline";
-import { audit } from "@/lib/aac-store";
+import { audit, callablePhone } from "@/lib/aac-store";
 import { useAAC, type Card, type Category, type QuickPhrase } from "@/lib/aac-store";
 import { backgroundStyle } from "@/lib/backgrounds";
 import { defaultA11y, simplifyLabel, type A11ySettings } from "@/lib/a11y";
@@ -218,6 +218,30 @@ function BoardPage() {
             </button>
           ))}
         </div>
+        {/* Situation suggestions — follow the time of day */}
+        {mounted && (
+          <div
+            aria-label="Suggested phrases for right now"
+            className="mx-auto flex max-w-6xl items-center gap-2 overflow-x-auto px-3 pb-3 sm:px-4"
+          >
+            <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              Right now
+            </span>
+            {situationPhrases(new Date().getHours()).map(([emoji, label]) => (
+              <button
+                key={label}
+                onClick={() => {
+                  recordUsage(`situation-${label}`);
+                  speak(label, voice);
+                }}
+                className="flex shrink-0 items-center gap-2 rounded-full bg-primary/10 px-4 py-2 text-sm font-medium text-primary ring-1 ring-primary/30 hover:brightness-105 sm:text-base"
+              >
+                <span className="text-lg">{emoji}</span>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Main content */}
@@ -372,24 +396,40 @@ function BoardPage() {
               <div className="mt-4 rounded-2xl bg-muted/50 p-3 ring-1 ring-border">
                 <h3 className="mb-2 text-sm font-semibold">Call someone</h3>
                 <div className="flex flex-col gap-2">
-                  {state.sosContacts.map((ct) => (
-                    <a
-                      key={ct.id}
-                      href={`tel:${ct.phone.replace(/[^\d+]/g, "")}`}
-                      onClick={() => speak(`Calling ${ct.name}`, voice)}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border hover:bg-accent"
-                    >
-                      <span>
-                        {ct.name}
-                        {ct.relation && (
-                          <span className="ml-2 text-xs text-muted-foreground">{ct.relation}</span>
-                        )}
-                      </span>
-                      <span className="flex items-center gap-1.5 text-primary">
-                        <Phone className="h-4 w-4" /> {ct.phone}
-                      </span>
-                    </a>
-                  ))}
+                  {state.sosContacts.map((ct) => {
+                    const href = callablePhone(ct.phone);
+                    return href ? (
+                      <a
+                        key={ct.id}
+                        href={href}
+                        onClick={() => speak(`Calling ${ct.name}`, voice)}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-card px-4 py-3 text-sm font-medium ring-1 ring-border hover:bg-accent"
+                      >
+                        <span>
+                          {ct.name}
+                          {ct.relation && (
+                            <span className="ml-2 text-xs text-muted-foreground">{ct.relation}</span>
+                          )}
+                        </span>
+                        <span className="flex items-center gap-1.5 text-primary">
+                          <Phone className="h-4 w-4" /> {ct.phone}
+                        </span>
+                      </a>
+                    ) : (
+                      <div
+                        key={ct.id}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-muted/60 px-4 py-3 text-sm text-muted-foreground ring-1 ring-border"
+                      >
+                        <span>
+                          {ct.name}
+                          {ct.relation && (
+                            <span className="ml-2 text-xs text-muted-foreground">{ct.relation}</span>
+                          )}
+                        </span>
+                        <span>No number set</span>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -398,23 +438,35 @@ function BoardPage() {
               <EscalationTimeline startedAt={sosStartedAt} voice={voice} onStandDown={standDown} />
             )}
 
-            <div className="mt-4 flex gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               <button
                 onClick={() => speak("I need help now. Please come to me.", voice)}
                 className="flex-1 rounded-2xl bg-primary py-3 font-semibold text-primary-foreground hover:brightness-110"
               >
                 Repeat call for help
               </button>
+              {sosStartedAt !== null && (
+                <button
+                  onClick={standDown}
+                  className="rounded-2xl bg-secondary px-5 py-3 font-medium hover:bg-accent"
+                >
+                  I'm safe now
+                </button>
+              )}
               <button
                 onClick={() => {
                   stopSpeaking();
                   setSos(false);
                 }}
+                aria-label="Close this window — the emergency stays active"
                 className="rounded-2xl bg-secondary px-5 py-3 font-medium hover:bg-accent"
               >
                 Close
               </button>
             </div>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              Close only hides this window — the red banner stays until someone taps “I'm safe now”.
+            </p>
           </div>
         </div>
       )}
@@ -495,6 +547,45 @@ function BoardPage() {
       </footer>
     </div>
   );
+}
+
+/** Situation-based phrase suggestions, shown on the board by time of day. */
+const SITUATION_PHRASES: [string, string][][] = [
+  // Morning (before 11:00)
+  [
+    ["🌅", "Good morning"],
+    ["🪥", "Time to brush my teeth"],
+    ["🍎", "I am hungry"],
+    ["👕", "I need help getting dressed"],
+  ],
+  // Midday / school hours (11:00–15:00)
+  [
+    ["🏫", "I need a break"],
+    ["🚽", "I need the bathroom"],
+    ["💧", "I want water"],
+    ["🧑‍🤝‍🧑", "I want my friend"],
+  ],
+  // Afternoon / evening (15:00–19:00)
+  [
+    ["🍽️", "Time to eat"],
+    ["🎮", "Can I play?"],
+    ["🤗", "I want a hug"],
+    ["📚", "Story please"],
+  ],
+  // Night (19:00 and later)
+  [
+    ["🥱", "I am tired"],
+    ["🛏️", "Time for bed"],
+    ["🚽", "I need the bathroom"],
+    ["🌙", "Good night"],
+  ],
+];
+
+function situationPhrases(hour: number): [string, string][] {
+  if (hour < 11) return SITUATION_PHRASES[0];
+  if (hour < 15) return SITUATION_PHRASES[1];
+  if (hour < 19) return SITUATION_PHRASES[2];
+  return SITUATION_PHRASES[3];
 }
 
 const EMERGENCY_ITEMS = [
